@@ -93,26 +93,34 @@ using a minimum match of 10 lines and 50 tokens. Entries in
 localized text or explicit domain-to-wire models. New entries should identify an
 equally specific copy rather than exclude a directory or file pattern.
 
-`pnpm architecture:check` mechanically enforces the structure: the layer directories
-and both contract files exist; `domain` references no outer layer and none of
-`tauri`, `reqwest`, `windows`, `rusqlite`, `tokio`, `std::fs`, `std::net`,
-`std::process`, or `std::time::SystemTime`; `application` and `qualification` never
-reference Relution DTOs; `application` and `domain` never reference
-`crate::interface`; `infrastructure` never references `application` or `interface`;
-`interface` never references `infrastructure`; the Relution adapter stays
-independent; no Rust code classifies errors by message prefix (such as
-`.starts_with("offline:")`); glob imports are rejected; only
-`native-bridge` imports `@tauri-apps/api`; feature folders stay independent; and
-workflows keep their safety invariants (invoked pnpm scripts exist, actions are
-SHA-pinned, permissions are `contents: read` except the Pages deploy, the demo job
-is independent, and Pages deploys only `apps/web-demo/dist` by manual dispatch
-from `main`). Layer rules read
-the crate paths a file references, including every member of grouped
-`use crate::{...}` imports, and ignore comments and string literals.
+`pnpm architecture:check` mechanically enforces the structure:
+
+- The layer directories and both contract files exist.
+- `domain` references no outer layer and none of `tauri`, `reqwest`, `windows`,
+  `rusqlite`, `tokio`, `std::fs`, `std::net`, `std::process`, or
+  `std::time::SystemTime`.
+- `application` and `qualification` never reference Relution DTOs.
+- `application` and `domain` never reference `crate::interface`.
+- `infrastructure` never references `application` or `interface`.
+- `interface` never references `infrastructure`.
+- The Relution adapter stays independent.
+- No Rust code classifies errors by message prefix (such as
+  `.starts_with("offline:")`).
+- Glob imports are rejected.
+- Only `native-bridge` imports `@tauri-apps/api`.
+- Feature folders stay independent.
+- Workflows keep their safety invariants: invoked pnpm scripts exist, actions are
+  SHA-pinned, permissions are `contents: read` except the Pages deploy, the demo job
+  is independent, and Pages deploys only `apps/web-demo/dist` by manual dispatch
+  from `main`.
+
+Layer rules read the crate paths a file references, including every member of
+grouped `use crate::{...}` imports, and ignore comments and string literals.
 
 `pnpm tooling:test` exercises the source-size check, architecture rules,
 documentation links, demo isolation, workflow safety invariants, and command
 composition.
+
 GitHub Actions runs the desktop and demo checks as separate jobs for
 Dependabot-authored pull requests and manual dispatch. JavaScript dependency
 security checks also run on ordinary pull requests, main pushes and a weekly
