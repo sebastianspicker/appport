@@ -298,8 +298,8 @@ function isPilotQualified(candidateReady, configuration, qualifications) {
     qualifications.cleanupQualification.status === "passed";
   return Boolean(
     candidateReady &&
-      qualifications.liveQualification.status === "passed" &&
-      cleanupPassed,
+    qualifications.liveQualification.status === "passed" &&
+    cleanupPassed,
   );
 }
 

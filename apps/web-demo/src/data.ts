@@ -1,12 +1,7 @@
 export type Source = "winget" | "windows_msi" | "windows_exe";
 export type View = "available" | "updates";
 export type ActionState =
-  | "available"
-  | "failed"
-  | "queued"
-  | "verifying"
-  | "succeeded"
-  | "unknown";
+  "available" | "failed" | "queued" | "verifying" | "succeeded" | "unknown";
 
 export type DemoApplication = {
   id: string;

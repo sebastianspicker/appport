@@ -1,6 +1,6 @@
 //! Local-only identifiers and clock access.
 
-use rand::Rng;
+use rand::RngExt;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) fn uuid_key() -> String {

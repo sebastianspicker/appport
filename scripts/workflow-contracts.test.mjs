@@ -53,7 +53,7 @@ test("ignores pnpm install, exec, and --dir forms", () => {
 test("rejects actions that are not pinned to a commit SHA", () => {
   const verify = mutate(
     verifyWorkflow,
-    "actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803",
+    "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
     "actions/checkout@v6",
   );
   assert.deepEqual(verificationWorkflowFailures(verify, scripts).slice(0, 1), [
@@ -61,11 +61,11 @@ test("rejects actions that are not pinned to a commit SHA", () => {
   ]);
   const pages = mutate(
     pagesWorkflow,
-    "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
-    "actions/deploy-pages@d6db901",
+    "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346",
+    "actions/deploy-pages@368f825",
   );
   assert.deepEqual(demoPagesWorkflowFailures(pages, scripts), [
-    "Pages workflow job deploy uses actions/deploy-pages@d6db901 without a full commit SHA pin",
+    "Pages workflow job deploy uses actions/deploy-pages@368f825 without a full commit SHA pin",
   ]);
 });
 

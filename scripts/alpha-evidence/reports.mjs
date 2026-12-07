@@ -255,9 +255,9 @@ function hasUniqueValidChecks(checks) {
 function isUniqueValidCheck(check, names) {
   return Boolean(
     check &&
-      typeof check.name === "string" &&
-      isKnownCheckStatus(check.status) &&
-      !names.has(check.name),
+    typeof check.name === "string" &&
+    isKnownCheckStatus(check.status) &&
+    !names.has(check.name),
   );
 }
 
@@ -278,8 +278,8 @@ function includesRequiredChecks(checks, required) {
 function bindingMatches(report, expected) {
   return Boolean(
     expected &&
-      hasCompleteBinding(expected) &&
-      bindingFieldsMatch(report, expected),
+    hasCompleteBinding(expected) &&
+    bindingFieldsMatch(report, expected),
   );
 }
 
