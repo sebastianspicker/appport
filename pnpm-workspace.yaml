@@ -11,4 +11,5 @@ overrides:
   zod@>=4.0.0 <4.6.6: 4.6.6
   # Current lint consumers only use minimatch()/Minimatch.match(), retained in 11.
   # Remove this compatibility override once their declared ranges include 11.
-  minimatch@>=10.2.2 <11.0.7: 11.0.7
+  minimatch@>=7.4.0 <11.0.10: 11.0.10
+  cross-spawn@>=7.0.0 <7.1.2: 7.1.2
