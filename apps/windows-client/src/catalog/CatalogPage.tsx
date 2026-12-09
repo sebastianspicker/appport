@@ -65,15 +65,12 @@ function CatalogWorkspace({
     });
   };
   const onConfirm: ConfirmationHandler = (request) => {
-    const resolved =
-      typeof request === "function" ? request(undefined) : request;
-    if (resolved)
-      setTask({
-        ...resolved,
-        deviceName: catalog.bootstrap?.device.name ?? copy.currentDevice,
-        submitted: false,
-        originatingView: catalog.view,
-      });
+    setTask({
+      ...request,
+      deviceName: catalog.bootstrap?.device.name ?? copy.currentDevice,
+      submitted: false,
+      originatingView: catalog.view,
+    });
   };
   const completedIntent = completedTaskIntent(task, catalog);
   return (

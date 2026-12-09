@@ -90,14 +90,6 @@ impl From<SupportError> for Error {
     }
 }
 
-impl std::fmt::Display for SupportError {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        Error::from(*self).fmt(formatter)
-    }
-}
-
-impl std::error::Error for SupportError {}
-
 static GENERATION: OnceLock<Mutex<()>> = OnceLock::new();
 
 #[derive(Debug)]

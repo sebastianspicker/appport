@@ -22,7 +22,7 @@ const paths: Record<IconName, React.ReactNode> = {
   ),
 };
 
-export function Icon({ name, size = 18 }: { name: IconName; size?: number }) {
+export function Icon({ name, size }: { name: IconName; size: number }) {
   return (
     <svg
       aria-hidden="true"

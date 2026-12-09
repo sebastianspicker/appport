@@ -13,10 +13,7 @@ import {
   commandRaw,
   runGateCommands,
 } from "./alpha-evidence/commands.mjs";
-import {
-  configurationFailures,
-  inspectConfiguration,
-} from "./alpha-evidence/configuration.mjs";
+import { inspectConfiguration } from "./alpha-evidence/configuration.mjs";
 import { readJson } from "./alpha-evidence/io.mjs";
 import {
   inspectCleanupReport,
@@ -25,13 +22,6 @@ import {
 } from "./alpha-evidence/reports.mjs";
 import { sourceGateCommands, sourceGateNames } from "./source-gates.mjs";
 import { inspectSourceTree } from "./alpha-evidence/source-tree.mjs";
-
-export {
-  configurationFailures,
-  inspectCleanupReport,
-  inspectConfiguration,
-  inspectReport,
-};
 
 const root = resolve(import.meta.dirname, "..");
 const fs = process.getBuiltinModule("node:fs");

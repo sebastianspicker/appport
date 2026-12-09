@@ -98,7 +98,6 @@
   }
 
   .account-dialog,
-  .confirmation,
   .support-dialog {
     padding: var(--space-5);
   }
@@ -178,7 +177,6 @@
   .support-device-section,
   .support-bundle-section,
   .account-dialog,
-  .confirmation,
   .support-dialog,
   .search-field,
   .source-field,

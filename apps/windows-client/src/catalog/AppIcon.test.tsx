@@ -1,8 +1,8 @@
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { native } from "../native-bridge/native";
-import { AppIcon, resetIconSession } from "./AppIcon";
-import { setIconCatalogRevision } from "./iconPool";
+import { AppIcon } from "./AppIcon";
+import { resetIconSession, setIconCatalogRevision } from "./iconPool";
 import { deferred } from "../testing/nativeMock";
 
 vi.mock("../native-bridge/native", () => ({ native: { icon: vi.fn() } }));

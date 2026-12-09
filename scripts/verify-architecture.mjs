@@ -28,7 +28,7 @@ const requiredFiles = [
   "apps/windows-client/wire-fixtures.json",
 ];
 
-export function architectureFailures() {
+function architectureFailures() {
   const failures = requiredLayoutFailures(pathKind);
   verifyFrontendNativeImports(failures);
   verifyFrontendFeatureImports(failures);
@@ -241,7 +241,7 @@ function verifyTypedErrorClassification(failures, relativePath, source) {
  * Returns every path rooted at `root` (for example `crate`) as its segments,
  * expanding grouped and nested `{ ... }` imports into one path per leaf.
  */
-export function rustPaths(code, root) {
+function rustPaths(code, root) {
   const paths = [];
   const start = new RegExp(`(?<![\\w:$])${root}\\s*::`, "g");
   for (const match of code.matchAll(start)) {
@@ -304,7 +304,7 @@ const rustLiterals = [
 ];
 
 /** Removes comments and replaces string and character literals with `""`. */
-export function rustCode(source) {
+function rustCode(source) {
   let code = "";
   let index = 0;
   while (index < source.length) {

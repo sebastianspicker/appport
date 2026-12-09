@@ -99,7 +99,7 @@ export function deferred<Value>() {
   return { promise, resolve, reject };
 }
 
-export type NativeMock = Mocked<typeof nativeApi>;
+type NativeMock = Mocked<typeof nativeApi>;
 
 export function createNativeMock(): NativeMock {
   return {

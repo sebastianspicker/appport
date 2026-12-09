@@ -1,4 +1,4 @@
-export type Locale = "de" | "en";
+type Locale = "de" | "en";
 
 type Copy = {
   locale: Locale;
@@ -18,7 +18,6 @@ type Copy = {
   updates: string;
   availableSummary: string;
   updatesSummary: string;
-  search: string;
   searchPlaceholder: string;
   source: string;
   allSources: string;
@@ -70,7 +69,6 @@ const copies: Record<Locale, Copy> = {
     availableSummary:
       "Chosen for this fictional PC by a fictional organization.",
     updatesSummary: "Newer approved versions of software already on this PC.",
-    search: "Search",
     searchPlaceholder: "Search software",
     source: "Source",
     allSources: "All sources",
@@ -123,7 +121,6 @@ const copies: Record<Locale, Copy> = {
       "Für diesen fiktiven PC von einer fiktiven Organisation ausgewählt.",
     updatesSummary:
       "Neuere freigegebene Versionen bereits installierter Software.",
-    search: "Suchen",
     searchPlaceholder: "Software suchen",
     source: "Quelle",
     allSources: "Alle Quellen",

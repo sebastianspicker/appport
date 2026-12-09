@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { subscribeIcon } from "./iconPool";
 
-export { resetIconSession } from "./iconPool";
-
 export function AppIcon({
   appId,
   hasIcon,

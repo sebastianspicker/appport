@@ -22,7 +22,7 @@ use std::sync::Arc;
 use write::run_write_checks;
 
 pub use checks::{CheckStatus, QualificationCheck};
-pub use plan::{ActionFixture, QualificationPlan, UnauthorizedFixture};
+pub use plan::{ActionFixture, QualificationPlan};
 pub use report::QualificationReport;
 
 pub struct QualificationCredentials {

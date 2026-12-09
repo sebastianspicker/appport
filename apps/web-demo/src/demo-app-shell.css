@@ -19,7 +19,6 @@
   --type-lead: 18px;
   --type-title: 22px;
   --type-page: 28px;
-  --type-display: 34px;
   --tracking-label: 0.05em;
 
   /* Spacing on a 4px grid. */
@@ -59,7 +58,6 @@
   --night: #16171b;
   --night-text: #eceae4;
   --night-text-2: #bdbbb4;
-  --night-rule: #3a3b40;
   --shadow-dialog: 0 24px 64px rgb(22 23 27 / 24%);
 
   /* Plates are cut, not pillowed. */
@@ -133,10 +131,6 @@ button {
   min-height: var(--control-height);
 }
 
-button:disabled {
-  cursor: default;
-}
-
 /* Focus: an ink ring with a yellow band, legible on paper, plate, and ink. */
 :focus-visible {
   outline: 2px solid var(--ink);
@@ -145,19 +139,13 @@ button:disabled {
 }
 
 h1,
-h2,
-h3 {
+h2 {
   margin: 0;
   text-wrap: balance;
 }
 
 p {
   text-wrap: pretty;
-}
-
-code {
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
 }
 
 .icon {

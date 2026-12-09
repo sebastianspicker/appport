@@ -8,11 +8,8 @@ import {
   configurationFailures,
   inspectConfiguration,
 } from "./configuration.mjs";
-import {
-  inspectCleanupReport,
-  inspectReport,
-  isCandidateReady,
-} from "../create-alpha-evidence.mjs";
+import { inspectCleanupReport, inspectReport } from "./reports.mjs";
+import { isCandidateReady } from "../create-alpha-evidence.mjs";
 
 const ready = {
   APPPORT_RELUTION_API_BASE_URL: "https://qualification.example.net",

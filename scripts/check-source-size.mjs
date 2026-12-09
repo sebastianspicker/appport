@@ -4,7 +4,7 @@ import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";
 
 export const maximumPhysicalLines = 500;
-export const sourceExtensions = new Set([".css", ".mjs", ".rs", ".ts", ".tsx"]);
+const sourceExtensions = new Set([".css", ".mjs", ".rs", ".ts", ".tsx"]);
 
 const excludedDirectoryNames = new Set([
   ".git",

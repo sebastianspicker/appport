@@ -6,7 +6,7 @@ import { native } from "../native-bridge/native";
 import { problemFor } from "../native-bridge/problem";
 
 /** The catalog capabilities that session changes need; the app composition supplies them. */
-export type CatalogControl = {
+type CatalogControl = {
   /** Invalidates prior catalog work, clears actions, and shows loading. */
   beginSignIn: () => void;
   /** Invalidates in-flight catalog work of the current session. */

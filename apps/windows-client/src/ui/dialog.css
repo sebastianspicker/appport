@@ -1,5 +1,4 @@
 /* Dialogs are plates lifted off the page: a ruled frame, one shadow, no blur. */
-.confirmation,
 .support-dialog,
 .account-dialog {
   width: min(calc(100% - 32px), 480px);
@@ -13,19 +12,16 @@
   box-shadow: var(--shadow-dialog);
 }
 
-.confirmation[open],
 .support-dialog[open],
 .account-dialog[open] {
   animation: dialog-in var(--duration-2) var(--ease-out);
 }
 
-.confirmation::backdrop,
 .support-dialog::backdrop,
 .account-dialog::backdrop {
   background: var(--scrim);
 }
 
-.confirmation h2,
 .support-dialog h2,
 .account-dialog h2 {
   font-size: var(--type-title);
@@ -34,19 +30,16 @@
   line-height: 1.25;
 }
 
-.confirmation h2,
 .support-dialog h2 {
   margin-bottom: var(--space-4);
 }
 
-.confirmation dl,
 .support-dialog dl {
   display: grid;
   margin: 0;
   border-block: var(--stroke) solid var(--ink);
 }
 
-.confirmation dl div,
 .support-dialog dl div {
   display: grid;
   grid-template-columns: minmax(112px, 136px) minmax(0, 1fr);
@@ -55,12 +48,10 @@
   padding: var(--space-2) 0;
 }
 
-.confirmation dl div + div,
 .support-dialog dl div + div {
   border-top: var(--stroke) solid var(--rule);
 }
 
-.confirmation dt,
 .support-dialog dt {
   color: var(--ink-3);
   font-family: var(--font-mono);
@@ -70,7 +61,6 @@
   text-transform: uppercase;
 }
 
-.confirmation dd,
 .support-dialog dd {
   min-width: 0;
   margin: 0;
@@ -80,7 +70,6 @@
   overflow-wrap: anywhere;
 }
 
-.confirmation .unknown-action,
 .support-dialog .support-local-note {
   margin-top: var(--space-4);
 }

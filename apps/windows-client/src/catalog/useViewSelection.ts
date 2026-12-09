@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SetStateAction } from "react";
 import { native } from "../native-bridge/native";
 import type { View } from "./model";
 
@@ -7,11 +6,10 @@ export function useViewSelection() {
   const [view, setView] = useState<View>();
   const currentView = useRef<View | undefined>(undefined);
   const initialView = useRef<Promise<View> | undefined>(undefined);
-  const selectView = useCallback((next: SetStateAction<View | undefined>) => {
-    setView((previous) => {
-      const selected = typeof next === "function" ? next(previous) : next;
-      currentView.current = selected;
-      return selected;
+  const selectView = useCallback((next: View) => {
+    setView(() => {
+      currentView.current = next;
+      return next;
     });
   }, []);
   const resolveView = useCallback(() => {
