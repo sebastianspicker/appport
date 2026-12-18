@@ -463,7 +463,7 @@ fn is_reparse_point(file_attributes: u32) -> bool {
 
 #[cfg(windows)]
 fn secure_diagnostic_path(path: &Path) -> bool {
-    crate::infrastructure::journal::secure_current_user(path).is_ok()
+    crate::infrastructure::windows::path_security::secure_current_user(path).is_ok()
 }
 
 #[cfg(not(windows))]

@@ -106,7 +106,7 @@ fn prepare_log_component(path: &std::path::Path) -> bool {
     metadata.is_dir()
         && !metadata.file_type().is_symlink()
         && metadata.file_attributes() & 0x400 == 0
-        && crate::infrastructure::journal::secure_current_user(path).is_ok()
+        && crate::infrastructure::windows::path_security::secure_current_user(path).is_ok()
 }
 
 pub fn sanitize(value: &str) -> String {

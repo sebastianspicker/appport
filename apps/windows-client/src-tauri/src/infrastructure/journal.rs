@@ -5,6 +5,7 @@ mod storage;
 use crate::{
     domain::action::{Action, ActiveAction, Reservation, State, Transition},
     error::Error,
+    infrastructure::windows::path_security::secure_current_user,
 };
 use rusqlite::Connection;
 use std::{
@@ -248,10 +249,6 @@ fn now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs() as i64
-}
-
-pub(crate) fn secure_current_user(path: &Path) -> Result<(), Error> {
-    crate::infrastructure::windows::path_security::secure_current_user(path)
 }
 
 #[cfg(windows)]

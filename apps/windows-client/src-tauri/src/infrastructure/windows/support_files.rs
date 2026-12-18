@@ -85,7 +85,7 @@ pub(super) fn make_temp_directory(root: &Path) -> Result<PathBuf, SupportError> 
 pub(super) fn secure_current_user(path: &Path) -> Result<(), SupportError> {
     #[cfg(windows)]
     {
-        crate::infrastructure::journal::secure_current_user(path)
+        crate::infrastructure::windows::path_security::secure_current_user(path)
             .map_err(|_| SupportError::Containment)
     }
     #[cfg(not(windows))]
