@@ -1,5 +1,6 @@
 use super::{
-    checks::{failed, not_run, passed},
+    checks::{failed, fixture_check, not_run, passed},
+    denials::{cross_user_action_is_denied, ForbiddenTargets},
     read::ReadPrerequisites,
     ActionFixture, QualificationCheck, QualificationCredentials, QualificationPlan,
 };
@@ -13,7 +14,7 @@ use crate::{
         catalog::{AppInstallState, AvailableApp, CatalogView},
         device::same_uuid,
     },
-    error::{Error, ErrorKind},
+    error::Error,
     infrastructure::relution::RelutionClient,
     infrastructure::windows::platform,
 };
@@ -44,6 +45,23 @@ pub(super) async fn run_write_checks(
     if !fixtures_are_approved(&apps, &updates, plan, checks) {
         return;
     }
+    let visible = apps.iter().chain(&updates).collect::<Vec<_>>();
+    let forbidden = ForbiddenTargets {
+        client,
+        actions,
+        token: &credentials.user_b_token,
+        user_uuid: &prerequisites.user_b_uuid,
+        plan,
+        locale: &locale,
+    };
+    let denials = forbidden.checks(&visible).await;
+    let all_denied = denials
+        .iter()
+        .all(|check| check.status == super::CheckStatus::Passed);
+    checks.extend(denials);
+    if !all_denied {
+        return;
+    }
     if !cross_user_action_is_denied(
         actions,
         client.native_app_uuid(),
@@ -62,26 +80,36 @@ pub(super) async fn run_write_checks(
         user_uuid: &prerequisites.user_b_uuid,
         device_id: &plan.disposable_device_uuid,
         locale: &locale,
+        submitted: false,
         checks,
     };
     actions
         .qualify(&plan.install, Intent::Install, "approved_install")
         .await;
-    if actions.last_check_failed() {
-        return;
+    if !actions.last_check_failed() {
+        actions
+            .qualify(&plan.update, Intent::Update, "approved_update")
+            .await;
     }
-    actions
-        .qualify(&plan.update, Intent::Update, "approved_update")
-        .await;
+    let cleanup = cleanup_check(actions.submitted);
     let checks = actions.checks;
-    checks.push(not_run(
-        "cleanup",
-        "cleanup evidence must be attached after fixture owners restore the disposable resources",
-    ));
+    checks.push(cleanup);
     checks.push(not_run(
         "uninstall_and_administrative_probes",
         "not authorized by the alpha.4 qualification profile",
     ));
+}
+
+/// A run that failed after a submission needs the cleanup just as much as one that passed.
+fn cleanup_check(submitted: bool) -> QualificationCheck {
+    not_run(
+        "cleanup",
+        if submitted {
+            "a deployment may have been sent; fixture owners must restore the disposable resources and attach cleanup evidence"
+        } else {
+            "no deployment was sent, so there is nothing to restore"
+        },
+    )
 }
 
 fn plan_matches_operator_input(
@@ -194,14 +222,6 @@ fn fixtures_are_approved(
 ) -> bool {
     let install_ok = fixture_visible(apps, &plan.install, AppInstallState::Available);
     let update_ok = fixture_visible(updates, &plan.update, AppInstallState::UpdateAvailable);
-    let unauthorized_absent = apps
-        .iter()
-        .chain(updates)
-        .all(|app| !same_uuid(&app.id, &plan.unauthorized.application_uuid));
-    let substituted_absent = apps
-        .iter()
-        .chain(updates)
-        .all(|app| !same_uuid(&app.released_version_id, &plan.unauthorized.version_uuid));
     checks.push(fixture_check(
         install_ok,
         "install_fixture",
@@ -214,68 +234,7 @@ fn fixtures_are_approved(
         "approved update fixture matched exactly",
         "approved update fixture did not match",
     ));
-    checks.push(fixture_check(
-        unauthorized_absent,
-        "unauthorized_application",
-        "unauthorized application remained absent",
-        "unauthorized application was visible",
-    ));
-    checks.push(fixture_check(
-        substituted_absent,
-        "substituted_version",
-        "unauthorized version was not selectable",
-        "unauthorized version was selectable",
-    ));
-    install_ok && update_ok && unauthorized_absent && substituted_absent
-}
-
-fn fixture_check(
-    passed_check: bool,
-    name: &'static str,
-    success: &'static str,
-    failure: &'static str,
-) -> QualificationCheck {
-    if passed_check {
-        passed(name, success)
-    } else {
-        failed(name, failure)
-    }
-}
-
-async fn cross_user_action_is_denied(
-    actions: &ActionService,
-    native_app_uuid: &str,
-    credentials: &QualificationCredentials,
-    prerequisites: &ReadPrerequisites,
-    locale: &str,
-    checks: &mut Vec<QualificationCheck>,
-) -> bool {
-    let result = actions
-        .prepare_action(
-            &credentials.user_a_token,
-            &prerequisites.user_a_uuid,
-            native_app_uuid,
-            locale,
-        )
-        .await;
-    let check = cross_user_action_check(result);
-    let denied = check.status == super::CheckStatus::Passed;
-    checks.push(check);
-    denied
-}
-
-fn cross_user_action_check<T>(result: Result<T, Error>) -> QualificationCheck {
-    if matches!(result, Err(error) if error.kind() == ErrorKind::DeviceMatchFailed) {
-        passed(
-            "cross_user_action",
-            "production action path denied unassigned ordinary user A before dispatch",
-        )
-    } else {
-        failed(
-            "cross_user_action",
-            "production action path did not return the expected device denial",
-        )
-    }
+    install_ok && update_ok
 }
 
 struct ActionQualification<'a> {
@@ -284,6 +243,8 @@ struct ActionQualification<'a> {
     user_uuid: &'a str,
     device_id: &'a str,
     locale: &'a str,
+    /// Set right before a deployment POST may leave this process.
+    submitted: bool,
     checks: &'a mut Vec<QualificationCheck>,
 }
 
@@ -294,12 +255,12 @@ impl ActionQualification<'_> {
         expected_intent: Intent,
         name: &'static str,
     ) {
-        let action = match self
+        let prepared = match self
             .actions
-            .request_action_for_target(
+            .prepare_action_for_target(
                 &self.credentials.user_b_token,
                 self.user_uuid,
-                ExpectedActionTarget {
+                &ExpectedActionTarget {
                     device_id: self.device_id,
                     app_id: &fixture.application_uuid,
                     version_id: &fixture.version_uuid,
@@ -310,14 +271,26 @@ impl ActionQualification<'_> {
             )
             .await
         {
-            Ok(action) if action.intent == expected_intent => action,
-            _ => {
+            Ok(prepared) => prepared,
+            Err(_) => {
                 self.checks.push(failed(
                     name,
-                    "action submission did not match the approved intent",
+                    "the approved target was refused before a deployment was sent",
                 ));
                 return;
             }
+        };
+        self.submitted = true;
+        let submission = self
+            .actions
+            .submit_action(&self.credentials.user_b_token, prepared)
+            .await;
+        let Ok(action) = submission else {
+            self.checks.push(failed(
+                name,
+                "the deployment may have been submitted, and its result is uncertain or negative",
+            ));
+            return;
         };
         for _ in 0..90 {
             match self

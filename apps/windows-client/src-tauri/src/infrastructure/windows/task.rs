@@ -5,7 +5,7 @@ use crate::error::Error;
 use std::path::Path;
 
 #[cfg(windows)]
-use super::system_tools;
+use super::{path_security, system_tools};
 #[cfg(windows)]
 use std::{fs, path::PathBuf, process::Stdio};
 
@@ -78,7 +78,7 @@ fn stage_qualification_resources(resources: &QualificationResources) -> Result<(
         .then_some(())
         .ok_or_else(|| Error::unknown("qualification registry state missing"))?;
 
-    let sid = task_scheduler::current_user_sid()?;
+    let sid = path_security::current_user_sid()?;
     let xml = task_scheduler::background_task_xml(&resources.executable, &sid)?;
     let task_file = task_scheduler::write_background_task_named(&xml, &resources.task_file_name)?;
     task_scheduler::create_scheduled_task(&resources.task_name, &task_file)?;

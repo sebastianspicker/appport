@@ -2,11 +2,15 @@ use super::{
     assigned_device_response, catalog, catalog_body_response, concurrent_server,
     direct_user_permission, join2, run, snapshot_catalog_response, snapshot_service, Response,
 };
-use crate::{error::ErrorKind, infrastructure::journal::ActionJournal};
+use crate::{
+    application::test_support::{reached, wait_for},
+    error::ErrorKind,
+    infrastructure::journal::ActionJournal,
+};
 use std::{
     fs,
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc,
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -123,11 +127,16 @@ fn forced_refresh_failure_is_coalesced_and_removes_the_expired_snapshot() {
 #[test]
 fn generation_invalidation_during_refresh_rejects_the_completion() {
     let body = catalog(&[("allowed", "1")]);
+    let permission_reads = Arc::new(AtomicUsize::new(0));
+    let reads = Arc::clone(&permission_reads);
+    let invalidated = Arc::new(AtomicBool::new(false));
+    let release = Arc::clone(&invalidated);
     let (base, requests, handle) = concurrent_server(5, move |request| {
         if let Some(response) = snapshot_catalog_response(request, &body) {
             return response;
         }
-        std::thread::sleep(Duration::from_millis(40));
+        reads.fetch_add(1, Ordering::SeqCst);
+        wait_for(&release);
         direct_user_permission()
     });
     let service = snapshot_service(base);
@@ -135,8 +144,14 @@ fn generation_invalidation_during_refresh_rejects_the_completion() {
     let (refresh, invalidation) = run(join2(
         service.authorized_snapshot("token", "user", 7, "en-US", false),
         async {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-            service.invalidate_session(8)
+            // The invalidation ends the refresh, so its other requests must have arrived before.
+            reached(|| {
+                permission_reads.load(Ordering::SeqCst) > 0 && requests.load(Ordering::SeqCst) == 4
+            })
+            .await;
+            let result = service.invalidate_session(8);
+            invalidated.store(true, Ordering::SeqCst);
+            result
         },
     ));
 

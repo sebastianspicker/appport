@@ -21,14 +21,10 @@ export function CatalogResults({
     );
   if (catalog.phase !== "ready")
     return (
-      <Status
-        problem={catalog.phase}
-        locale={locale}
-        retry={() => catalog.load(catalog.view, true, true)}
-      />
+      <Status problem={catalog.phase} locale={locale} retry={catalog.recover} />
     );
   return (
-    <section className="catalog-list" aria-live="polite">
+    <section className="catalog-list">
       {catalog.rows.map((application) => (
         <AppCard
           key={application.id}
@@ -39,6 +35,7 @@ export function CatalogResults({
           iconSession={catalog.iconSession}
           catalogRevision={catalog.catalogRevision}
           locale={locale}
+          note={catalog.checkNotes.get(application.id)}
           onConfirm={onConfirm}
           polling={catalog.polling.get(application.id)}
           onResume={catalog.resumeAction}

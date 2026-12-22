@@ -1,7 +1,8 @@
 use super::input::{read_bounded_regular, MAX_JSON_BYTES};
 use relution_appport_lib::qualification::QualificationBinding;
 use serde::Deserialize;
-use std::path::Path;
+use sha2::{Digest, Sha256};
+use std::{fs, io, path::Path};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,19 +40,37 @@ struct EmbeddedBinding {
     source_revision: &'static str,
 }
 
+/// Digest of the running utility. It catches a mixed-up file, not a hostile one: a changed
+/// utility could report any digest.
+fn running_utility_sha256() -> Result<String, String> {
+    let unavailable = |_| "the running qualification utility could not be hashed".to_owned();
+    let path = std::env::current_exe().map_err(unavailable)?;
+    let mut file = fs::File::open(path).map_err(unavailable)?;
+    let mut hasher = Sha256::new();
+    io::copy(&mut file, &mut hasher).map_err(unavailable)?;
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 fn is_sha256(value: &str) -> bool {
     value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 pub(super) fn load_binding(path: &Path) -> Result<QualificationBinding, String> {
+    if option_env!("APPPORT_QUALIFICATION_BUILD") != Some("true") {
+        return Err("this qualification utility is not a release build of a candidate".into());
+    }
     let evidence = load_candidate_evidence(path)?;
     let embedded = embedded_binding();
     if !evidence.matches(&embedded) {
         return Err("candidate evidence does not match this qualification build".into());
     }
+    let running = running_utility_sha256()?;
+    if !evidence.names_utility(&running) {
+        return Err("candidate evidence names a different qualification utility".into());
+    }
     Ok(QualificationBinding {
         candidate_msi_sha256: evidence.windows_artifact.sha256,
-        qualification_utility_sha256: evidence.qualification_utility.sha256,
+        qualification_utility_sha256: running,
         configuration_fingerprint_sha256: evidence.qualification_configuration.fingerprint_sha256,
         source_revision: evidence.repository.commit,
     })
@@ -77,6 +96,12 @@ fn embedded_binding() -> EmbeddedBinding {
 }
 
 impl CandidateEvidence {
+    fn names_utility(&self, sha256: &str) -> bool {
+        self.qualification_utility
+            .sha256
+            .eq_ignore_ascii_case(sha256)
+    }
+
     fn matches(&self, embedded: &EmbeddedBinding) -> bool {
         [
             self.schema_version == 6,
@@ -98,8 +123,8 @@ impl CandidateEvidence {
 #[cfg(test)]
 mod tests {
     use super::{
-        CandidateArtifact, CandidateConfiguration, CandidateEvidence, CandidateRepository,
-        EmbeddedBinding,
+        is_sha256, running_utility_sha256, CandidateArtifact, CandidateConfiguration,
+        CandidateEvidence, CandidateRepository, EmbeddedBinding,
     };
 
     fn matching_candidate_evidence() -> (CandidateEvidence, EmbeddedBinding) {
@@ -138,6 +163,16 @@ mod tests {
     fn candidate_evidence_matches_embedded_build_without_path_self_attestation() {
         let (evidence, embedded) = matching_candidate_evidence();
         assert!(evidence.matches(&embedded));
+    }
+
+    #[test]
+    fn candidate_evidence_must_name_the_running_utility() {
+        let running = running_utility_sha256().unwrap();
+        assert!(is_sha256(&running));
+        let (mut evidence, _) = matching_candidate_evidence();
+        assert!(!evidence.names_utility(&running));
+        evidence.qualification_utility.sha256 = running.to_ascii_uppercase();
+        assert!(evidence.names_utility(&running));
     }
 
     #[test]

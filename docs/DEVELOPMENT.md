@@ -45,6 +45,12 @@ The production source check does not include `apps/web-demo`. Run
 Markdown is checked by `pnpm docs:verify`; Rust formatting is checked by
 `pnpm rust:fmt`.
 
+The Rust build stops without its build inputs. For `pnpm rust:clippy`,
+`pnpm rust:test`, and `pnpm rust:check`, either set the variables from
+[Configuration](CONFIGURATION.md) or build with the test inputs that
+`pnpm verify:source` uses: `APPPORT_SOURCE_VERIFICATION=true pnpm rust:test`, or
+`$env:APPPORT_SOURCE_VERIFICATION = "true"` first in PowerShell.
+
 ## Keep changes in the owning module
 
 React feature code belongs in `src/catalog`, `src/session`, or `src/support`, with
@@ -95,36 +101,41 @@ equally specific copy rather than exclude a directory or file pattern.
 
 `pnpm architecture:check` mechanically enforces the structure:
 
-- The layer directories and both contract files exist.
+- The layer directories and both contract files exist, and the crate has no unknown
+  top-level module.
 - `domain` references no outer layer and none of `tauri`, `reqwest`, `windows`,
   `rusqlite`, `tokio`, `std::fs`, `std::net`, `std::process`, or
   `std::time::SystemTime`.
 - `application` and `qualification` never reference Relution DTOs.
 - `application` and `domain` never reference `crate::interface`.
 - `infrastructure` never references `application` or `interface`.
-- `interface` never references `infrastructure`.
+- `interface` never references `infrastructure`, `reqwest`, `rusqlite`, `windows`, or
+  `winreg`.
 - The Relution adapter stays independent.
-- No Rust code classifies errors by message prefix (such as
+- No Rust code classifies errors by message text (such as
   `.starts_with("offline:")`).
-- Glob imports are rejected.
-- Only `native-bridge` imports `@tauri-apps/api`.
+- Glob imports, and new names for the crate or a restricted crate, are rejected.
+- Only `native-bridge` imports from `@tauri-apps/`.
 - Feature folders stay independent.
-- Workflows keep their safety invariants: invoked pnpm scripts exist, actions are
-  SHA-pinned, permissions are `contents: read` except the Pages deploy, the demo job
-  is independent, and Pages deploys only `apps/web-demo/dist` by manual dispatch
-  from `main`.
+- Workflows keep their safety invariants: invoked pnpm scripts exist, gates are
+  neither missing, skipped, nor allowed to fail, every job has a time limit, actions
+  and reusable workflows are SHA-pinned with a version in the comment,
+  permissions are `contents: read` except the Pages deploy, the demo job is
+  independent, and Pages deploys only `apps/web-demo/dist` by manual dispatch from
+  `main`.
 
-Layer rules read the crate paths a file references, including every member of
-grouped `use crate::{...}` imports, and ignore comments and string literals.
+Layer rules read the crate paths a file references, including relative `super::` and
+`self::` paths and every member of grouped `use crate::{...}` imports, and ignore
+comments and string literals.
 
 `pnpm tooling:test` exercises the source-size check, architecture rules,
 documentation links, demo isolation, workflow safety invariants, and command
 composition.
 
 GitHub Actions runs the desktop and demo checks as separate jobs for
-Dependabot-authored pull requests and manual dispatch. JavaScript dependency
-security checks also run on ordinary pull requests, main pushes and a weekly
-schedule. Windows qualification requires manual dispatch on `main` and the
+Dependabot-authored pull requests and manual dispatch. Security audits of the
+JavaScript packages and the Rust crates also run on ordinary pull requests, main pushes
+and a weekly schedule. Windows qualification requires manual dispatch on `main` and the
 approved qualification environment; it is not automatic PR validation.
 
 ## Run the interfaces locally

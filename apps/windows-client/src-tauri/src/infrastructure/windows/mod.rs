@@ -5,6 +5,7 @@ pub(crate) mod evidence;
 pub(crate) mod notifications;
 pub(crate) mod path_security;
 pub(crate) mod platform;
+pub(crate) mod proxy;
 pub(crate) mod support;
 mod support_archive;
 pub(crate) mod support_collectors;

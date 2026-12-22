@@ -8,6 +8,7 @@ import {
   configurationFailures,
   inspectConfiguration,
 } from "./configuration.mjs";
+import { readJson } from "./io.mjs";
 import { inspectCleanupReport, inspectReport } from "./reports.mjs";
 import { isCandidateReady } from "../create-alpha-evidence.mjs";
 
@@ -37,6 +38,10 @@ test("qualification evidence rejects placeholder origins and degenerate UUIDs", 
     "https://tenant.invalid",
     "https://localhost",
     "https://tenant.example.com",
+    "https://localhost.",
+    "https://tenant.example.com.",
+    "https://qualification.example.net?",
+    "https://qualification.example.net#",
   ]) {
     const inspection = inspectConfiguration({
       ...ready,
@@ -51,6 +56,29 @@ test("qualification evidence rejects placeholder origins and degenerate UUIDs", 
     APPPORT_NATIVE_APP_UUID: "00000000-0000-0000-0000-000000000000",
   });
   assert.deepEqual(zeroUuid.failures, ["invalid native application UUID"]);
+});
+
+test("the plan schema rejects the values that the utility rejects", () => {
+  const schema = readJson(
+    join(import.meta.dirname, "../../docs/qualification-plan.schema.json"),
+  );
+  const uuid = new RegExp(schema.$defs.uuid.pattern);
+  assert.match("123e4567-e89b-12d3-a456-426614174000", uuid);
+  assert.match("11111111-1111-1111-1111-111111111112", uuid);
+  for (const value of [
+    "00000000-0000-0000-0000-000000000000",
+    "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+    "123e4567e89b12d3a456426614174000",
+  ]) {
+    assert.doesNotMatch(value, uuid);
+  }
+  for (const { pattern } of [
+    schema.properties.cleanupOwner,
+    schema.$defs.actionFixture.properties.expectedVersion,
+  ]) {
+    assert.match(" 1.0", new RegExp(pattern));
+    assert.doesNotMatch("  ", new RegExp(pattern));
+  }
 });
 
 test("qualification evidence fails closed on readiness and binding-relevant mismatches", () => {
@@ -198,6 +226,81 @@ test("qualification and cleanup reports remain bound to the exact candidate and 
         .status,
       "failed",
     );
+    writeFileSync(
+      cleanupPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        profile: "write_qualification",
+        qualified: true,
+        cleanupComplete: true,
+        completedAtUnix: 30,
+        planFingerprintSha256: "e".repeat(64),
+        ...binding,
+      }),
+    );
+    assert.equal(
+      inspectCleanupReport(cleanupPath, "write_qualification", live, binding)
+        .status,
+      "passed",
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the Windows report is bound to the installed client in any redirect encoding", () => {
+  const directory = mkdtempSync(join(tmpdir(), "appport-evidence-"));
+  const path = join(directory, "windows-self-check.json");
+  const binding = {
+    candidateMsiSha256: "a".repeat(64),
+    qualificationUtilitySha256: "b".repeat(64),
+    configurationFingerprintSha256: "c".repeat(64),
+    sourceRevision: "d".repeat(40),
+  };
+  const report = {
+    schemaVersion: 1,
+    profile: "read_only",
+    qualified: true,
+    writesEnabled: false,
+    diagnosticsEnabled: false,
+    cleanupComplete: true,
+    msiUninstalled: true,
+    installedProductVersion: "0.1.0.4",
+    installedExecutableSha256: "e".repeat(64),
+    startedAtUnix: 10,
+    completedAtUnix: 20,
+    ...binding,
+    checks: [
+      "qualification_build",
+      "credential_manager",
+      "journal_acl",
+      "protocol_and_scheduled_task",
+      "notification_registry",
+      "client_configuration",
+    ].map((name) => ({ name, status: "passed" })),
+  };
+  const status = (contents, clientExecutableSha256 = "e".repeat(64)) => {
+    writeFileSync(path, contents);
+    return inspectReport(path, "windows_runtime", "read_only", false, {
+      ...binding,
+      clientExecutableSha256,
+    }).status;
+  };
+  const json = JSON.stringify(report);
+  try {
+    assert.equal(status(json), "passed");
+    assert.equal(status(`\uFEFF${json}`), "passed");
+    assert.equal(status(Buffer.from(`\uFEFF${json}`, "utf16le")), "passed");
+    assert.equal(status(json, "f".repeat(64)), "failed");
+    assert.equal(status(json, null), "failed");
+    for (const change of [
+      { msiUninstalled: false },
+      { cleanupComplete: false },
+      { installedProductVersion: "0.1.0.3" },
+      { checks: report.checks.slice(1) },
+    ]) {
+      assert.equal(status(JSON.stringify({ ...report, ...change })), "failed");
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }

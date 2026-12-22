@@ -89,12 +89,20 @@ function authenticodeStatus(path) {
   const result = process
     .getBuiltinModule("node:child_process")
     .spawnSync(invocation.executable, invocation.arguments, invocation.options);
-  if (result.status !== 0) return "unknown";
+  if (result.status !== 0) {
+    const reason = result.error?.message ?? result.stderr;
+    console.error(`Signature check failed: ${reason.trim()}`);
+    return "unknown";
+  }
   const status = result.stdout.trim().toLowerCase();
   return status === "notsigned" ? "not_signed" : status || "unknown";
 }
 
-export function authenticodeInvocation(path) {
+export function authenticodeInvocation(path, environment = process.env) {
+  // PowerShell 7 passes its own module path on, and Windows PowerShell cannot load those modules.
+  const inherited = Object.entries(environment).filter(
+    ([name]) => name.toLowerCase() !== "psmodulepath",
+  );
   return {
     executable: "powershell.exe",
     arguments: [
@@ -105,7 +113,10 @@ export function authenticodeInvocation(path) {
     ],
     options: {
       encoding: "utf8",
-      env: { ...process.env, [authenticodeTargetEnvironment]: path },
+      env: {
+        ...Object.fromEntries(inherited),
+        [authenticodeTargetEnvironment]: path,
+      },
     },
   };
 }

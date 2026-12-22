@@ -5,9 +5,9 @@ use crate::{
     domain::{
         action::{
             baseline, correlation_candidates, inventory_matches, remote_actions_block,
-            remote_state, request_intent, select_correlation, to_action, unknown_release_due,
-            Action, ActionRequest, AppAction, DeploymentResponse, RemoteAction, Reservation, State,
-            Transition,
+            remote_state, request_intent, request_trace, select_correlation, to_action,
+            unknown_release_due, Action, ActionRequest, AppAction, DeploymentResponse,
+            RemoteAction, RequestTrace, Reservation, State, Transition,
         },
         catalog::AvailableApp,
         device::same_uuid,
@@ -16,6 +16,7 @@ use crate::{
     infrastructure::{
         journal::ActionJournal,
         local::{epoch, uuid_key},
+        logging,
         relution::RelutionClient,
     },
 };
@@ -26,6 +27,10 @@ pub struct ActionService {
     catalog: Arc<CatalogService>,
     journal: ActionJournal,
 }
+
+/// Detail of the `Authorization` error for a target that differs from the approved fixture.
+pub(crate) const TARGET_MISMATCH: &str =
+    "fresh action target did not match the approved qualification fixture";
 
 pub struct PreparedAction(ActionRequest);
 
@@ -61,17 +66,16 @@ impl ActionService {
         self.submit_action(token, prepared).await
     }
 
-    pub async fn request_action_for_target(
+    /// Prepares a request only if the fresh target is exactly the expected one. Sends nothing.
+    pub async fn prepare_action_for_target(
         &self,
         token: &str,
         user_uuid: &str,
-        target: ExpectedActionTarget<'_>,
+        target: &ExpectedActionTarget<'_>,
         locale: &str,
-    ) -> Result<AppAction, Error> {
-        let prepared = self
-            .prepare_action_with_target(token, user_uuid, target.app_id, locale, Some(&target))
-            .await?;
-        self.submit_action(token, prepared).await
+    ) -> Result<PreparedAction, Error> {
+        self.prepare_action_with_target(token, user_uuid, target.app_id, locale, Some(target))
+            .await
     }
 
     pub async fn prepare_action(
@@ -110,9 +114,7 @@ impl ActionService {
                 || app.released_version_label.as_deref() != Some(target.version_label)
                 || intent != target.intent
         }) {
-            return Err(Error::authorization(
-                "fresh action target did not match the approved qualification fixture",
-            ));
+            return Err(Error::authorization(TARGET_MISMATCH));
         }
         let remote_actions = self.client.device_actions(token, &device.id).await?;
         if has_blocking_remote_action(&remote_actions, &app) {
@@ -170,8 +172,9 @@ impl ActionService {
         self.saved_action(&id).await
     }
 
-    /// A failed journal write after the POST must not leave the row `reserved`, which nothing
-    /// can move before the next restart. The compare-and-set is a no-op if the row already moved.
+    /// A failed journal write after the POST must not leave the row `reserved`. If the fallback
+    /// can still be saved, the action exists as `unknown` and the caller reports that state. The
+    /// fallback fails when the row already moved, so a recorded refusal stays an error.
     async fn settle_submission(
         &self,
         id: &str,
@@ -179,10 +182,13 @@ impl ActionService {
     ) -> Result<(), Error> {
         let recorded = self.record_submission(id, response).await;
         if recorded.is_err() {
-            let _ = self
+            let fallback = self
                 .journal
                 .transition(id, State::Reserved, Transition::SubmissionUncertain)
                 .await;
+            if fallback.is_ok() {
+                return Ok(());
+            }
         }
         recorded
     }
@@ -194,7 +200,7 @@ impl ActionService {
         action_id: &str,
         generation: u64,
     ) -> Result<AppAction, Error> {
-        let action = self.saved_journal_action(action_id).await?;
+        let mut action = self.saved_journal_action(action_id).await?;
         let device = self
             .catalog
             .current_device_uncached(token, user_uuid)
@@ -202,6 +208,16 @@ impl ActionService {
         if !same_uuid(&device.id, &action.device_id) {
             return Err(Error::device_match_failed("device not assigned"));
         }
+        // Submissions and status checks take turns, so a row that is still reserved here belongs to
+        // a submission that ended without a saved result.
+        if action.state == State::Reserved {
+            self.journal
+                .transition(action_id, State::Reserved, Transition::SubmissionUncertain)
+                .await?;
+        }
+        // Only now: with a clock that is years off, the encrypted request above has failed.
+        self.journal.limit_timestamps_to_now(action_id).await?;
+        action = self.saved_journal_action(action_id).await?;
         if action.state == State::Unknown {
             if self.resolve_unknown(token, action_id, &action).await? {
                 self.catalog.invalidate_apps(generation).await?;
@@ -261,6 +277,8 @@ impl ActionService {
                     Err(error)
                 }
                 _ => {
+                    // The caller only gets the `unknown` action, so the reason is kept here.
+                    logging::write(format!("deployment outcome uncertain: {error}"));
                     self.journal
                         .transition(id, State::Reserved, Transition::SubmissionUncertain)
                         .await
@@ -300,7 +318,8 @@ impl ActionService {
         Ok(false)
     }
     /// Leaves `unknown` only on evidence: the exact target in inventory, or, once the release
-    /// delay has passed, no matching Relution action that would also block a new request.
+    /// delay has passed, no trace of the request in Relution. A request that was carried out
+    /// stays locked until another version is released, which a new request then targets.
     async fn resolve_unknown(&self, token: &str, id: &str, action: &Action) -> Result<bool, Error> {
         if self.target_installed(token, action).await? {
             self.journal
@@ -312,19 +331,32 @@ impl ActionService {
             return Ok(false);
         }
         let remote_actions = self.client.device_actions(token, &action.device_id).await?;
-        if remote_actions_block(
-            &remote_actions,
-            &action.app_id,
-            &action.version_id,
-            action.package_id.as_deref(),
-            action.correlation.as_deref(),
-        ) {
-            return Ok(false);
+        let released = match request_trace(action, &remote_actions) {
+            RequestTrace::None => true,
+            RequestTrace::Executed => self.another_version_is_released(token, action).await?,
+            RequestTrace::Active => false,
+        };
+        if released {
+            self.journal
+                .transition(id, State::Unknown, Transition::UnknownReleased)
+                .await?;
         }
-        self.journal
-            .transition(id, State::Unknown, Transition::UnknownReleased)
-            .await?;
-        Ok(true)
+        Ok(released)
+    }
+    async fn another_version_is_released(
+        &self,
+        token: &str,
+        action: &Action,
+    ) -> Result<bool, Error> {
+        // Only IDs are read, and they are the same in every language.
+        let entries = self.client.catalog(token, "en-US").await?;
+        Ok(entries.iter().any(|entry| {
+            same_uuid(&entry.id, &action.app_id)
+                && entry
+                    .release_id
+                    .as_deref()
+                    .is_some_and(|version| !same_uuid(version, &action.version_id))
+        }))
     }
     async fn target_installed(&self, token: &str, action: &Action) -> Result<bool, Error> {
         let items = self.client.installed_apps(token, &action.device_id).await?;
@@ -369,7 +401,6 @@ fn has_blocking_remote_action(actions: &[RemoteAction], app: &AvailableApp) -> b
         &app.id,
         &app.released_version_id,
         app.package_identifier.as_deref(),
-        None,
     )
 }
 

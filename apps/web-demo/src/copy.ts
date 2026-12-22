@@ -37,6 +37,7 @@ type Copy = {
   current: string;
   target: string;
   noResults: string;
+  empty: string;
   support: string;
   supportText: string;
   supportIp: string;
@@ -89,6 +90,7 @@ const copies: Record<Locale, Copy> = {
     current: "Current",
     target: "Target",
     noResults: "No software matches the selected filters.",
+    empty: "Nothing here right now.",
     support: "Demo support details",
     supportText: "The fictional details IT would ask you for.",
     supportIp: "Documentation/test-only endpoint: 192.0.2.47",
@@ -141,6 +143,7 @@ const copies: Record<Locale, Copy> = {
     current: "Aktuell",
     target: "Ziel",
     noResults: "Keine Software entspricht den ausgewählten Filtern.",
+    empty: "Zurzeit nichts vorhanden.",
     support: "Demo-Supportdetails",
     supportText: "Die fiktiven Angaben, nach denen die IT fragen würde.",
     supportIp: "Dokumentations-/Test-Endpunkt: 192.0.2.47",

@@ -6,14 +6,17 @@ use std::collections::BTreeSet;
 #[cfg(windows)]
 use super::task_protocol;
 
+/// Keeps the registry value bounded. Current keys always stay, earlier ones only up to here.
+const MAX_REMEMBERED_KEYS: usize = 500;
+
 pub fn notify_updates(keys: &[String]) -> Result<(), Error> {
     let current = normalized_update_keys(keys);
-    let previous = read_notification_keys().unwrap_or_default();
+    let seen = read_notification_keys().unwrap_or_default();
     // Show first, then remember: a failed toast must be retried on the next run.
-    if !newly_added_update_keys(&previous, &current).is_empty() {
+    if current.iter().any(|key| !seen.contains(key)) {
         show_update_toast(current.len() as u32)?;
     }
-    persist_notification_keys(&current)
+    persist_notification_keys(&remembered_update_keys(&seen, &current))
 }
 
 pub fn clear_state() -> Result<(), Error> {
@@ -24,11 +27,25 @@ fn normalized_update_keys(keys: &[String]) -> BTreeSet<String> {
     keys.iter().filter(|key| !key.is_empty()).cloned().collect()
 }
 
-fn newly_added_update_keys(
-    previous: &BTreeSet<String>,
-    current: &BTreeSet<String>,
-) -> BTreeSet<String> {
-    current.difference(previous).cloned().collect()
+/// Current keys first, then earlier ones: an update that is missing for one check is not
+/// announced again when it returns.
+fn remembered_update_keys(seen: &[String], current: &BTreeSet<String>) -> Vec<String> {
+    current
+        .iter()
+        .chain(seen.iter().filter(|key| !current.contains(*key)))
+        .take(MAX_REMEMBERED_KEYS.max(current.len()))
+        .cloned()
+        .collect()
+}
+
+#[cfg(any(windows, test))]
+fn toast_detail(count: u32, german: bool) -> String {
+    match (count, german) {
+        (1, true) => "1 freigegebenes Update kann installiert werden.".into(),
+        (_, true) => format!("{count} freigegebene Updates können installiert werden."),
+        (1, false) => "1 approved update is ready to install.".into(),
+        (_, false) => format!("{count} approved updates are ready to install."),
+    }
 }
 
 #[cfg(windows)]
@@ -44,11 +61,7 @@ fn show_update_toast(count: u32) -> Result<(), Error> {
     } else {
         "App updates available"
     };
-    let detail = if german {
-        format!("{count} freigegebene Updates können installiert werden.")
-    } else {
-        format!("{count} approved updates are ready to install.")
-    };
+    let detail = toast_detail(count, german);
     let action = if german {
         "Updates anzeigen"
     } else {
@@ -92,28 +105,26 @@ const APPPORT_KEY: &str = r"Software\Relution\Appport";
 const UPDATE_KEYS_VALUE: &str = "UpdateNotificationKeys";
 
 #[cfg(windows)]
-fn read_notification_keys() -> Option<BTreeSet<String>> {
+fn read_notification_keys() -> Option<Vec<String>> {
     let value = task_protocol::read_registry_string(APPPORT_KEY, UPDATE_KEYS_VALUE)?;
-    serde_json::from_str::<Vec<String>>(&value)
-        .ok()
-        .map(|keys| normalized_update_keys(&keys))
+    serde_json::from_str(&value).ok()
 }
 
 #[cfg(not(windows))]
-fn read_notification_keys() -> Option<BTreeSet<String>> {
+fn read_notification_keys() -> Option<Vec<String>> {
     None
 }
 
 #[cfg(windows)]
-fn persist_notification_keys(keys: &BTreeSet<String>) -> Result<(), Error> {
-    let value = serde_json::to_string(&keys.iter().collect::<Vec<_>>())
+fn persist_notification_keys(keys: &[String]) -> Result<(), Error> {
+    let value = serde_json::to_string(keys)
         .map_err(|_| Error::unknown("notification state could not be saved"))?;
     task_protocol::write_registry_string(APPPORT_KEY, Some(UPDATE_KEYS_VALUE), &value)
         .map_err(|_| Error::unknown("notification state could not be saved"))
 }
 
 #[cfg(not(windows))]
-fn persist_notification_keys(_: &BTreeSet<String>) -> Result<(), Error> {
+fn persist_notification_keys(_: &[String]) -> Result<(), Error> {
     Ok(())
 }
 
@@ -163,20 +174,56 @@ pub fn qualification_notification_self_check() -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{newly_added_update_keys, normalized_update_keys};
-    use std::collections::BTreeSet;
+    use super::{
+        normalized_update_keys, remembered_update_keys, toast_detail, MAX_REMEMBERED_KEYS,
+    };
+
+    fn keys(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
 
     #[test]
-    fn update_notification_keys_only_alert_for_additions() {
-        let previous = normalized_update_keys(&["firefox@128".into(), "vscode@1".into()]);
-        let unchanged = normalized_update_keys(&["firefox@128".into(), "vscode@1".into()]);
-        let replacement = normalized_update_keys(&["firefox@129".into(), "vscode@1".into()]);
-        let removal = normalized_update_keys(&["firefox@128".into()]);
-        assert!(newly_added_update_keys(&previous, &unchanged).is_empty());
+    fn a_key_that_is_missing_for_one_check_stays_remembered() {
+        let first = normalized_update_keys(&keys(&["firefox@129", "", "vscode@1"]));
+        let seen = remembered_update_keys(&[], &first);
+        assert_eq!(seen, keys(&["firefox@129", "vscode@1"]));
+        let withdrawn = normalized_update_keys(&keys(&["vscode@1"]));
+        let seen = remembered_update_keys(&seen, &withdrawn);
+        assert_eq!(seen, keys(&["vscode@1", "firefox@129"]));
+    }
+
+    #[test]
+    fn remembered_keys_are_bounded_but_never_lose_a_current_one() {
+        let many = |prefix: &str, count: usize| {
+            (0..count)
+                .map(|index| format!("{prefix}{index}"))
+                .collect::<Vec<_>>()
+        };
+        let current = normalized_update_keys(&many("current", 10));
+        let remembered = remembered_update_keys(&many("old", MAX_REMEMBERED_KEYS), &current);
+        assert_eq!(remembered.len(), MAX_REMEMBERED_KEYS);
+        assert!(current.iter().all(|key| remembered.contains(key)));
+        let current = normalized_update_keys(&many("current", MAX_REMEMBERED_KEYS + 1));
+        assert_eq!(remembered_update_keys(&[], &current).len(), current.len());
+    }
+
+    #[test]
+    fn one_update_is_announced_in_the_singular() {
         assert_eq!(
-            newly_added_update_keys(&previous, &replacement),
-            BTreeSet::from(["firefox@129".into()])
+            toast_detail(1, false),
+            "1 approved update is ready to install."
         );
-        assert!(newly_added_update_keys(&previous, &removal).is_empty());
+        assert_eq!(
+            toast_detail(2, false),
+            "2 approved updates are ready to install."
+        );
+        assert_eq!(
+            toast_detail(1, true),
+            "1 freigegebenes Update kann installiert werden."
+        );
+        assert_eq!(
+            toast_detail(2, true),
+            "2 freigegebene Updates können installiert werden."
+        );
     }
 }

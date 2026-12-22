@@ -38,4 +38,22 @@ describe("action hydration pool", () => {
     expect(native.action).toHaveBeenCalledTimes(5);
     expect(await reads[4]).toBeUndefined();
   });
+  it("releases the slot of a failed read", async () => {
+    vi.mocked(native.action)
+      .mockReset()
+      .mockRejectedValueOnce(new Error("temporary IPC failure"))
+      .mockResolvedValue({ id: "result" } as AppAction);
+    const pool = new HydrationPool();
+    const reads = Array.from({ length: 5 }, (_, index) =>
+      pool.load(`${index}`, () => true),
+    );
+    const results = await Promise.allSettled(reads);
+    expect(results.map((result) => result.status)).toEqual([
+      "rejected",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+      "fulfilled",
+    ]);
+  });
 });

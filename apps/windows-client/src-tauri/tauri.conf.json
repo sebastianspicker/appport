@@ -32,6 +32,9 @@
     "shortDescription": "Self-service software for managed Windows devices.",
     "icon": ["icons/icon.png", "icons/icon.ico"],
     "targets": ["msi"],
+    "resources": {
+      "../src/ui/fonts/atkinson-hyperlegible-OFL.txt": "licenses/atkinson-hyperlegible-OFL.txt"
+    },
     "windows": {
       "allowDowngrades": false,
       "webviewInstallMode": {
@@ -40,7 +43,7 @@
       "wix": {
         "version": "0.1.0.4",
         "upgradeCode": "C4D8A1D8-1336-4F48-875F-14F1AC107E74",
-        "language": ["en-US", "de-DE"]
+        "language": ["en-US"]
       }
     }
   }

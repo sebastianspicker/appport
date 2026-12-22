@@ -15,8 +15,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use storage::{
-    action_in, active_actions_in, best_effort_prune, initialize, recover_in, reserve_in,
-    transition_in,
+    action_in, active_actions_in, best_effort_prune, initialize, limit_timestamps_in, recover_in,
+    reserve_in, transition_in,
 };
 
 #[derive(Clone)]
@@ -112,6 +112,15 @@ impl ActionJournal {
     pub(crate) async fn active_actions(&self, device_id: &str) -> Result<Vec<ActiveAction>, Error> {
         let device_id = device_id.to_owned();
         self.run_blocking(move |connection| active_actions_in(connection, &device_id))
+            .await
+    }
+
+    /// A clock that was far ahead when the action was saved must not extend its waiting times
+    /// without end. A smaller difference stays: if the clock is slow now, moving the time back
+    /// would release the action too early.
+    pub(crate) async fn limit_timestamps_to_now(&self, id: &str) -> Result<(), Error> {
+        let id = id.to_owned();
+        self.run_blocking(move |connection| limit_timestamps_in(connection, &id, now()))
             .await
     }
 
@@ -227,14 +236,15 @@ fn journal_paths(path: &Path) -> [PathBuf; 3] {
     ]
 }
 
-#[cfg(windows)]
+#[cfg(all(windows, not(test)))]
 fn default_path() -> Result<PathBuf, Error> {
     crate::infrastructure::windows::system_tools::appport_local_data_directory()
         .map(|directory| directory.join("actions.sqlite3"))
         .map_err(|_| Error::unknown("action journal directory is unavailable"))
 }
 
-#[cfg(not(windows))]
+/// Tests redirect this variable, which the known-folder lookup above would ignore.
+#[cfg(any(not(windows), test))]
 fn default_path() -> Result<PathBuf, Error> {
     let base = std::env::var_os("LOCALAPPDATA")
         .ok_or_else(|| Error::unknown("LOCALAPPDATA is unavailable"))?;

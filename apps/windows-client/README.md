@@ -17,7 +17,7 @@ Run these commands from the repository root:
 | Check frontend types | `pnpm frontend:check` |
 | Run frontend tests | `pnpm frontend:test` |
 | Build the frontend | `pnpm frontend:build` |
-| Run Rust tests | `pnpm rust:test` |
+| Run Rust tests | `APPPORT_SOURCE_VERIFICATION=true pnpm rust:test` |
 | Run the full source checks | `pnpm verify:source` |
 
 The React preview runs without Rust and cannot sign in or contact Relution. To run

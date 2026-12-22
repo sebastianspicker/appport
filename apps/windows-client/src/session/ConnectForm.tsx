@@ -9,24 +9,26 @@ import {
 import { problemCopy, type Copy, type Locale } from "../i18n/copy";
 import type { ClientProblem, ConnectRequest } from "../native-bridge/types";
 
+/** Resolves to the problem of a rejected sign-in. */
+export type ConnectHandler = (
+  request: ConnectRequest,
+) => Promise<ClientProblem | undefined>;
+
 export function ConnectForm({
   copy,
   locale,
-  problem,
   onConnect,
   replacing = false,
 }: {
   copy: Copy;
   locale: Locale;
-  problem?: ClientProblem;
-  onConnect: (request: ConnectRequest) => Promise<void>;
+  onConnect: ConnectHandler;
   replacing?: boolean;
 }) {
   const [username, setUsername] = useState("");
   const [secret, setSecret] = useState("");
   const [isPending, setIsPending] = useState(false);
-  const [submitted, setSubmitted] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [problem, setProblem] = useState<ClientProblem>();
   const pending = useRef(false);
   const usernameInput = useRef<HTMLInputElement>(null);
   const tokenInput = useRef<HTMLInputElement>(null);
@@ -39,17 +41,22 @@ export function ConnectForm({
     if (tokenInput.current) tokenInput.current.value = "";
   }, []);
   useEffect(() => clearCredentials, [clearCredentials]);
-  const visibleProblem =
-    submitted && !isPending ? (failed ? "unknown" : problem) : undefined;
-  const error = connectionError(locale, visibleProblem);
+  // Relution answers a wrong name or token like an expired session.
+  const error =
+    problem === "session-expired"
+      ? copy.signInRejected
+      : problem && problemCopy(locale, problem);
+  // The submitted control was disabled meanwhile, so focus would otherwise be lost.
+  useEffect(() => {
+    if (problem) usernameInput.current?.focus();
+  }, [problem]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (pending.current) return;
     pending.current = true;
     setIsPending(true);
-    setSubmitted(true);
-    setFailed(false);
+    setProblem(undefined);
     const request = {
       authMethod: "personal_token" as const,
       relutionUsername: username,
@@ -57,9 +64,9 @@ export function ConnectForm({
     };
     clearCredentials();
     try {
-      await onConnect(request);
+      setProblem(await onConnect(request));
     } catch {
-      setFailed(true);
+      setProblem("unknown");
     } finally {
       pending.current = false;
       setIsPending(false);
@@ -80,6 +87,7 @@ export function ConnectForm({
           autoCapitalize="none"
           spellCheck={false}
           autoFocus={!replacing}
+          aria-describedby={error ? errorId : undefined}
           disabled={isPending}
           required
           value={username}
@@ -93,7 +101,7 @@ export function ConnectForm({
           name="relution-access-token"
           type="password"
           autoComplete="off"
-          aria-describedby={hintId}
+          aria-describedby={error ? `${hintId} ${errorId}` : hintId}
           disabled={isPending}
           required
           value={secret}
@@ -124,9 +132,4 @@ export function ConnectForm({
       )}
     </form>
   );
-}
-
-function connectionError(locale: Locale, problem?: ClientProblem) {
-  if (!problem || ["loading", "empty"].includes(problem)) return undefined;
-  return problemCopy(locale, problem);
 }

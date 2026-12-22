@@ -28,6 +28,7 @@ describe("localized copy", () => {
     ["session-expired", "sessionExpired"],
     ["authorization-denied", "authorizationDenied"],
     ["device-match-failed", "deviceFailed"],
+    ["token-too-long", "tokenTooLong"],
     ["server", "server"],
     ["unknown", "unknown"],
   ] as const)("maps %s to the matching copy", (problem, key) => {

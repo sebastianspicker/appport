@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "./Icon";
 import type { copyForBrowser } from "./copy";
 import type { ActionState, DemoApplication, Source, View } from "./data";
@@ -31,6 +31,12 @@ export function DemoCatalog({
   onQueryChange: (value: string) => void;
   onSourceChange: (source: SourceFilter) => void;
 }) {
+  const results = useRef<HTMLElement>(null);
+  const focused = useRef<Element | null>(null);
+  // A finished application leaves the list. If its card had the focus, the list takes it.
+  useLayoutEffect(() => {
+    if (focused.current?.isConnected === false) results.current?.focus();
+  }, [applications]);
   return (
     <>
       <header className="content-header">
@@ -66,7 +72,15 @@ export function DemoCatalog({
           </select>
         </label>
       </section>
-      <section className="catalog-results" aria-live="polite">
+      <section
+        className="catalog-results"
+        aria-label={copy.managedSoftware}
+        aria-live="polite"
+        onBlur={() => (focused.current = null)}
+        onFocus={(event) => (focused.current = event.target)}
+        ref={results}
+        tabIndex={-1}
+      >
         {applications.length > 0 ? (
           <>
             <div className="catalog-columns" aria-hidden="true">
@@ -88,7 +102,11 @@ export function DemoCatalog({
             </div>
           </>
         ) : (
-          <p className="empty-state">{copy.noResults}</p>
+          <p className="empty-state">
+            {query.trim() === "" && source === "all"
+              ? copy.empty
+              : copy.noResults}
+          </p>
         )}
       </section>
       {supportPanel}
@@ -110,7 +128,7 @@ function DemoCard({
   const actionLabel =
     application.view === "updates" ? copy.update : copy.install;
   return (
-    <article className="card">
+    <article className="card" tabIndex={-1}>
       <div className="app-identity">
         <span className="app-icon placeholder" aria-hidden="true">
           {application.name.slice(0, 1)}

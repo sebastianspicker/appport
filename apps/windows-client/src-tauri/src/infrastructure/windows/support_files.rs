@@ -2,7 +2,7 @@
 
 use super::support::{SupportError, MAX_LOG_BYTES};
 use std::fs::{self, File, OpenOptions};
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf};
 
 #[cfg(windows)]
@@ -136,24 +136,32 @@ pub(super) fn read_sanitized_log(
             return Ok(Vec::new());
         }
     };
-    let mut raw = Vec::with_capacity(MAX_LOG_BYTES + 1);
-    Read::take(&mut input, (MAX_LOG_BYTES + 1) as u64)
-        .read_to_end(&mut raw)
-        .map_err(|_| SupportError::AssemblyFailed)?;
-    record_truncation(&mut raw, warnings);
-    let (sanitized, redacted) = sanitize_log(&raw);
+    let (raw, truncated) =
+        read_newest_lines(&mut input).map_err(|_| SupportError::AssemblyFailed)?;
+    if truncated {
+        warnings.push("client_log_truncated".to_owned());
+    }
+    let (sanitized, redacted) = sanitize_log(&raw, profile_folder_name().as_deref());
     if redacted {
         warnings.push("client_log_redacted".to_owned());
     }
     Ok(sanitized.into_bytes())
 }
 
-fn record_truncation(raw: &mut Vec<u8>, warnings: &mut Vec<String>) {
-    if raw.len() <= MAX_LOG_BYTES {
-        return;
+/// The last `MAX_LOG_BYTES` of the log, from the start of a line: the newest entries matter most.
+fn read_newest_lines(input: &mut File) -> std::io::Result<(Vec<u8>, bool)> {
+    let skipped = input.metadata()?.len().saturating_sub(MAX_LOG_BYTES as u64);
+    // The byte before the limit shows whether the limit falls on the start of a line.
+    let before = u64::from(skipped > 0);
+    input.seek(SeekFrom::Start(skipped - before))?;
+    let mut raw = Vec::with_capacity(MAX_LOG_BYTES + 1);
+    Read::take(input, MAX_LOG_BYTES as u64 + before).read_to_end(&mut raw)?;
+    if skipped > 0 {
+        if let Some(end) = raw.iter().position(|byte| *byte == b'\n') {
+            raw.drain(..=end);
+        }
     }
-    raw.truncate(MAX_LOG_BYTES);
-    warnings.push("client_log_truncated".to_owned());
+    Ok((raw, skipped > 0))
 }
 
 fn open_regular_file_without_reparse(path: &Path) -> std::io::Result<File> {
@@ -199,7 +207,7 @@ fn ensure_unchanged_file(_: &fs::Metadata, _: &File) -> std::io::Result<()> {
     Ok(())
 }
 
-fn sanitize_log(raw: &[u8]) -> (String, bool) {
+fn sanitize_log(raw: &[u8], profile: Option<&str>) -> (String, bool) {
     const SECRET_MARKERS: [&str; 9] = [
         "authorization:",
         "bearer ",
@@ -220,31 +228,77 @@ fn sanitize_log(raw: &[u8]) -> (String, bool) {
             changed = true;
             continue;
         }
-        let (line, replaced) = redact_profile_path(line);
+        let (line, replaced) = redact_profile(line, profile);
         changed |= replaced;
         kept.push(line);
     }
     (kept.join("\n"), changed)
 }
 
-fn redact_profile_path(line: &str) -> (String, bool) {
-    let (line, windows) = redact_profile_segment(line, &line.to_ascii_lowercase(), "\\users\\");
-    let (line, unix) = redact_profile_segment(&line, &line, "/Users/");
-    (line, windows || unix)
+fn profile_folder_name() -> Option<String> {
+    let profile = std::env::var_os("USERPROFILE")?;
+    Path::new(&profile)
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
 }
 
-fn redact_profile_segment(line: &str, searchable: &str, marker: &str) -> (String, bool) {
+fn is_path_separator(character: char) -> bool {
+    matches!(character, '\\' | '/')
+}
+
+/// Replaces every folder below a `Users` folder, however the path is written, and the name of
+/// the current profile folder wherever it stands alone.
+fn redact_profile(line: &str, profile: Option<&str>) -> (String, bool) {
+    let (line, folders) = redact_profile_folders(line);
+    let (line, names) = match profile {
+        Some(name) if !name.is_empty() => redact_word(&line, name),
+        _ => (line, false),
+    };
+    (line, folders || names)
+}
+
+fn redact_profile_folders(line: &str) -> (String, bool) {
+    let lower = line.to_ascii_lowercase();
     let mut redacted = String::new();
     let mut copied = 0;
-    while let Some(offset) = searchable[copied..].find(marker) {
-        let index = copied + offset;
-        let start = index + marker.len();
-        let end = line[start..]
-            .find(['\\', '/'])
-            .map_or(line.len(), |offset| start + offset);
-        redacted.push_str(&line[copied..index]);
-        redacted.push_str("[profile-path]");
-        copied = end;
+    let mut searched = 0;
+    while let Some(found) = lower[searched..].find("users") {
+        let folder = searched + found;
+        searched = folder + "users".len();
+        let rest = &line[searched..];
+        let name = rest.trim_start_matches(is_path_separator);
+        // Appport's own API paths name the endpoint below `/users/` without an identifier.
+        let is_folder = name.len() < rest.len()
+            && line[copied..folder].ends_with(is_path_separator)
+            && !name.starts_with("[redacted]");
+        if is_folder {
+            redacted.push_str(line[copied..folder].trim_end_matches(is_path_separator));
+            redacted.push_str("[profile-path]");
+            let name_length = name.find(is_path_separator).unwrap_or(name.len());
+            copied = line.len() - name.len() + name_length;
+            searched = copied;
+        }
+    }
+    redacted.push_str(&line[copied..]);
+    (redacted, copied > 0)
+}
+
+fn redact_word(line: &str, word: &str) -> (String, bool) {
+    // ASCII case folding keeps every byte offset, unlike a full Unicode conversion.
+    let (lower, word) = (line.to_ascii_lowercase(), word.to_ascii_lowercase());
+    let mut redacted = String::new();
+    let mut copied = 0;
+    let mut searched = 0;
+    while let Some(found) = lower[searched..].find(&word) {
+        let start = searched + found;
+        searched = start + word.len();
+        let stands_alone = !line[..start].ends_with(char::is_alphanumeric)
+            && !line[searched..].starts_with(char::is_alphanumeric);
+        if stands_alone {
+            redacted.push_str(&line[copied..start]);
+            redacted.push_str("[profile-name]");
+            copied = searched;
+        }
     }
     redacted.push_str(&line[copied..]);
     (redacted, copied > 0)
@@ -262,45 +316,5 @@ pub(super) fn write_new_file(path: &Path, bytes: &[u8]) -> Result<(), SupportErr
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{make_temp_directory, sanitize_log};
-    use std::fs;
-
-    #[test]
-    fn every_profile_path_on_a_line_is_redacted() {
-        let (log, changed) = sanitize_log(b"C:\\Users\\anna\\a -> C:\\Users\\bob\\b /Users/carl/c");
-        assert!(changed);
-        assert_eq!(
-            log,
-            "C:[profile-path]\\a -> C:[profile-path]\\b [profile-path]/c"
-        );
-    }
-
-    #[test]
-    fn own_journal_error_texts_survive_log_sanitizing() {
-        let raw = [
-            "command failed: unknown: action journal is unavailable",
-            "journal entry 1",
-            "action journal failed, Bearer secret",
-        ]
-        .join("\n");
-        let (log, changed) = sanitize_log(raw.as_bytes());
-        assert_eq!(
-            log,
-            "command failed: unknown: action journal is unavailable"
-        );
-        assert!(changed);
-    }
-
-    #[test]
-    fn leftover_temp_directories_do_not_block_new_bundles() {
-        let root =
-            std::env::temp_dir().join(format!("appport-tmp-test-{:016x}", rand::random::<u64>()));
-        for attempt in 0..64 {
-            fs::create_dir_all(root.join(format!(".support-tmp-{attempt}"))).unwrap();
-        }
-        let created = make_temp_directory(&root).unwrap();
-        assert!(created.is_dir());
-        fs::remove_dir_all(root).unwrap();
-    }
-}
+#[path = "support_files_tests.rs"]
+mod tests;

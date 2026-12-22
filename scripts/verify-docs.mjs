@@ -3,7 +3,10 @@
 import { extname, join, relative, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 
-import { documentationLinkFailures } from "./documentation-links.mjs";
+import {
+  documentationLinkFailures,
+  trackedTargetFailures,
+} from "./documentation-links.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const fileSystem = process.getBuiltinModule("node:fs");
@@ -16,8 +19,15 @@ function verifyDocumentation() {
     markdownFiles.map((path) => [path, readText(path)]),
   );
 
+  const tracked = execFileSync("git", ["ls-files", "-z"], {
+    cwd: root,
+    encoding: "utf8",
+  }).split("\0");
   for (const path of markdownFiles) {
-    failures.push(...documentationLinkFailures(root, path, markdownContents));
+    failures.push(
+      ...documentationLinkFailures(root, path, markdownContents),
+      ...trackedTargetFailures(root, path, markdownContents, tracked),
+    );
   }
   verifyPackageScripts(markdownFiles, markdownContents);
   verifyReleaseVersions();
@@ -51,7 +61,10 @@ export function documentedPnpmScripts(contents) {
   const commands = [];
   // Inline code, each line of a code block, and each command joined by a shell operator.
   for (const command of contents.split(/`|\n|&&|\|\||;/)) {
-    const [executable, ...arguments_] = command.trim().split(/\s+/);
+    const [executable, ...arguments_] = command
+      .trim()
+      .replace(/^(?:[A-Z_]+=\S*\s+)+/, "")
+      .split(/\s+/);
     if (executable !== "pnpm") continue;
     const { directory, script } = pnpmScript(arguments_);
     if (script) commands.push({ directory, script });
@@ -122,14 +135,11 @@ function packageManifest(directory, manifests) {
 
 function verifyReleaseVersions() {
   const expected = readJson(join(root, "package.json")).version;
-  const tauri = readJson(
-    join(root, "apps/windows-client/src-tauri/tauri.conf.json"),
-  );
-  const cargoLock = readText(
-    join(root, "apps/windows-client/src-tauri/Cargo.lock"),
-  );
-  verifyReleaseVersionSources(expected, tauri, cargoLock);
-  verifyWixVersion(expected, tauri);
+  for (const path of Object.keys(releaseVersionReaders)) {
+    failures.push(
+      ...releaseVersionFailures(expected, path, readText(join(root, path))),
+    );
+  }
   failures.push(
     ...workflowVersionFailures(
       expected,
@@ -143,11 +153,15 @@ export function workflowVersionFailures(expected, workflow) {
   const base = expected.replace(/-alpha\.\d+$/, "");
   const expectedMsi = expected.replace("-alpha.", ".");
   const stale = new Set();
-  for (const [version, release] of workflow.matchAll(
-    /(?<![\d.])(\d+\.\d+\.\d+)(?:-alpha)?\.\d+(?!\d)/g,
-  )) {
-    if (release !== base) continue;
-    if (version !== expected && version !== expectedMsi) stale.add(version);
+  for (const line of workflow.split("\n")) {
+    // Other four-part numbers may be tool versions, unless the line is about MSI.
+    const msiLine = /DisplayVersion|installedProductVersion/.test(line);
+    for (const [version, release, alpha] of line.matchAll(
+      /(?<![\d.])(\d+\.\d+\.\d+)(-alpha)?\.\d+(?!\d)/g,
+    )) {
+      if (!alpha && !msiLine && release !== base) continue;
+      if (version !== expected && version !== expectedMsi) stale.add(version);
+    }
   }
   return [...stale].map(
     (version) =>
@@ -155,52 +169,42 @@ export function workflowVersionFailures(expected, workflow) {
   );
 }
 
-function verifyReleaseVersionSources(expected, tauri, cargoLock) {
-  for (const [file, version] of releaseVersionSources(tauri, cargoLock)) {
-    if (version !== expected) {
-      failures.push(versionMismatch(file, version, expected));
-    }
-  }
-}
+const packageVersion = (source) => JSON.parse(source).version;
+const tauriRoot = "apps/windows-client/src-tauri";
+const releaseVersionReaders = {
+  "apps/web-demo/package.json": packageVersion,
+  "apps/windows-client/package.json": packageVersion,
+  [`${tauriRoot}/tauri.conf.json`]: packageVersion,
+  [`${tauriRoot}/Cargo.toml`]: (source) =>
+    firstCapture(/^version\s*=\s*"([^"]+)"/m, source),
+  [`${tauriRoot}/Cargo.lock`]: (source) =>
+    firstCapture(
+      /name\s*=\s*"relution-appport"\s*\nversion\s*=\s*"([^"]+)"/m,
+      source,
+    ),
+};
 
-function releaseVersionSources(tauri, cargoLock) {
-  return [
-    [
-      "apps/windows-client/package.json",
-      readJson(join(root, "apps/windows-client/package.json")).version,
-    ],
-    ["apps/windows-client/src-tauri/tauri.conf.json", tauri.version],
-    [
-      "apps/windows-client/src-tauri/Cargo.toml",
-      firstCapture(
-        /^version\s*=\s*"([^"]+)"/m,
-        readText(join(root, "apps/windows-client/src-tauri/Cargo.toml")),
-      ),
-    ],
-    [
-      "apps/windows-client/src-tauri/Cargo.lock",
-      firstCapture(
-        /name\s*=\s*"relution-appport"\s*\nversion\s*=\s*"([^"]+)"/m,
-        cargoLock,
-      ),
-    ],
-  ];
+export function releaseVersionFailures(expected, path, source) {
+  const version = releaseVersionReaders[path](source);
+  const failures =
+    version === expected ? [] : [versionMismatch(path, version, expected)];
+  return path === `${tauriRoot}/tauri.conf.json`
+    ? [...failures, ...wixVersionFailures(expected, path, JSON.parse(source))]
+    : failures;
 }
 
 function versionMismatch(file, version, expected) {
   return `${file} version ${version === undefined ? "missing" : version} differs from ${expected}`;
 }
 
-function verifyWixVersion(expected, tauri) {
+function wixVersionFailures(expected, path, tauri) {
   const expectedWix = expected.replace("-alpha.", ".");
-  const bundle = tauri.bundle || {};
-  const windows = bundle.windows || {};
-  const wix = windows.wix || {};
-  if (wix.version !== expectedWix) {
-    failures.push(
-      `apps/windows-client/src-tauri/tauri.conf.json WiX version ${wix.version === undefined ? "missing" : wix.version} differs from ${expectedWix}`,
-    );
-  }
+  const version = tauri.bundle?.windows?.wix?.version;
+  return version === expectedWix
+    ? []
+    : [
+        `${path} WiX version ${version === undefined ? "missing" : version} differs from ${expectedWix}`,
+      ];
 }
 
 function firstCapture(pattern, contents) {

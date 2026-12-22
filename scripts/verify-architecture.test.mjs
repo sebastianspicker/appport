@@ -112,6 +112,8 @@ test("requires layer directories and contract files, not individual modules", ()
     `${rustRoot}/qualification`,
   ]);
   const files = new Set([
+    ".github/workflows/demo-pages.yml",
+    ".github/workflows/verify.yml",
     "apps/windows-client/native-contract.json",
     "apps/windows-client/wire-fixtures.json",
   ]);

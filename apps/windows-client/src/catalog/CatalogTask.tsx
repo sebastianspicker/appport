@@ -6,8 +6,8 @@ import { AppIcon } from "./AppIcon";
 import { ActionSummary } from "./ActionSummary";
 import { ActionControl } from "./ActionControl";
 import type { ActionState, AvailableApp } from "../native-bridge/types";
-import { isRetryable } from "./actionState";
-import type { Catalog, View } from "./model";
+import { currentAction, isRetryable } from "./actionState";
+import type { Catalog, ResumeAction, View } from "./model";
 
 export type CatalogTaskState = {
   application: AvailableApp;
@@ -22,12 +22,14 @@ export function CatalogTask({
   catalog,
   locale,
   onBack,
+  onReview,
   onSubmit,
 }: {
   task: CatalogTaskState;
   catalog: Catalog;
   locale: Locale;
   onBack: () => void;
+  onReview: () => void;
   onSubmit: () => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -37,7 +39,7 @@ export function CatalogTask({
   const copy = copyFor(locale);
   const application = task.application;
   const title = task.submitted
-    ? submittedTitle(catalog, application.id, locale)
+    ? submittedTitle(catalog, application, locale)
     : application.installedVersionId
       ? copy.reviewUpdate
       : copy.reviewInstall;
@@ -78,6 +80,11 @@ export function CatalogTask({
               catalog={catalog}
               application={application}
               locale={locale}
+              onResume={(appId) => {
+                heading.current?.focus();
+                catalog.resumeAction(appId);
+              }}
+              onReview={onReview}
             />
           ) : (
             <>
@@ -86,6 +93,12 @@ export function CatalogTask({
                 <Icon name="warning" size={16} />
                 {copy.confirmationWarning}
               </p>
+              {isOutdated(catalog, application) && (
+                <p className="inline-error" role="alert">
+                  <Icon name="error" size={16} />
+                  {copy.reviewOutdated}
+                </p>
+              )}
               <div className="task-actions">
                 <button className="secondary" onClick={onBack}>
                   {copy.cancel}
@@ -147,6 +160,15 @@ function allowsNewRequest(state: ActionState | null | undefined) {
   return !state || isRetryable(state);
 }
 
+/** Release or assignment changed since the review was opened. */
+function isOutdated(catalog: Catalog, application: AvailableApp) {
+  const current = catalog.apps.find((app) => app.id === application.id);
+  return (
+    (catalog.phase === "ready" || catalog.phase === "empty") &&
+    current?.releasedVersionId !== application.releasedVersionId
+  );
+}
+
 function canSubmitTask(catalog: Catalog, application: AvailableApp) {
   const current = catalog.apps.find((app) => app.id === application.id);
   return (
@@ -154,7 +176,9 @@ function canSubmitTask(catalog: Catalog, application: AvailableApp) {
     catalog.phase === "ready" &&
     current?.releasedVersionId === application.releasedVersionId &&
     !catalog.busyApps.has(application.id) &&
-    allowsNewRequest(catalog.actions.get(application.id)?.state) &&
+    allowsNewRequest(
+      currentAction(current, catalog.actions.get(application.id))?.state,
+    ) &&
     allowsNewRequest(current.activeActionState)
   );
 }
@@ -173,39 +197,51 @@ function TaskRefreshState({
   )
     return null;
   return (
-    <Status
-      problem={catalog.phase}
-      locale={locale}
-      retry={() => catalog.load(catalog.view, true, true)}
-    />
+    <Status problem={catalog.phase} locale={locale} retry={catalog.recover} />
   );
 }
 
-function submittedTitle(catalog: Catalog, appId: string, locale: Locale) {
-  const action = catalog.actions.get(appId);
-  if (action?.state !== "verifying") return copyFor(locale).task;
-  return action.intent === "update"
-    ? copyFor(locale).actionVerifyingUpdate
-    : copyFor(locale).actionVerifyingInstall;
+function submittedTitle(
+  catalog: Catalog,
+  application: AvailableApp,
+  locale: Locale,
+) {
+  const copy = copyFor(locale);
+  const action = catalog.actions.get(application.id);
+  const isUpdate = action
+    ? action.intent === "update"
+    : application.installedVersionId !== null;
+  if (action?.state === "verifying")
+    return isUpdate ? copy.actionVerifyingUpdate : copy.actionVerifyingInstall;
+  return isUpdate ? copy.taskUpdate : copy.task;
 }
 
 function TaskActionFeedback({
   catalog,
   application,
   locale,
+  onResume,
+  onReview,
 }: {
   catalog: Catalog;
   application: AvailableApp;
   locale: Locale;
+  onResume: ResumeAction;
+  onReview: () => void;
 }) {
   const action = catalog.actions.get(application.id);
   const polling = catalog.polling.get(application.id);
   const failure = catalog.actionFailures.get(application.id);
   if (failure)
     return (
-      <p role="alert" className="inline-error">
-        {failure}
-      </p>
+      <div className="task-status">
+        <p role="alert" className="inline-error">
+          {failure}
+        </p>
+        <button className="action-button secondary" onClick={onReview}>
+          {copyFor(locale).retryAction}
+        </button>
+      </div>
     );
   return (
     <div className="task-status">
@@ -214,6 +250,7 @@ function TaskActionFeedback({
           application={application}
           action={action}
           locale={locale}
+          note={catalog.checkNotes.get(application.id)}
           polling={polling}
           state={action.state}
         />
@@ -226,7 +263,7 @@ function TaskActionFeedback({
           state={action?.state}
           onConfirm={() => {}}
           polling={polling}
-          onResume={catalog.resumeAction}
+          onResume={onResume}
           writesEnabled={false}
         />
       )}

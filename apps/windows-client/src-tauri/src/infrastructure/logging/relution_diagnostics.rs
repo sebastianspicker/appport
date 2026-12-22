@@ -23,7 +23,7 @@ pub fn write_relution_response(
     status: u16,
     attempt: u32,
     disposition: &str,
-    body: &[u8],
+    body: LoggedBody<'_>,
 ) {
     let Some(debug_path) = relution_debug_log_path() else {
         return;
@@ -47,12 +47,7 @@ pub fn relution_diagnostics_enabled() -> bool {
 }
 
 fn relution_debug_log_path() -> Option<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|base| {
-        PathBuf::from(base)
-            .join("Relution")
-            .join("Appport")
-            .join("relution-debug.log")
-    })
+    super::log_path().map(|path| path.with_file_name("relution-debug.log"))
 }
 
 struct ResponseLogEvent<'a> {
@@ -61,7 +56,16 @@ struct ResponseLogEvent<'a> {
     status: u16,
     attempt: u32,
     disposition: &'a str,
-    body: &'a [u8],
+    body: LoggedBody<'a>,
+}
+
+/// What a diagnostic record says about a response body.
+#[derive(Clone, Copy)]
+pub(crate) enum LoggedBody<'a> {
+    /// Redacted before it is written.
+    Json(&'a [u8]),
+    /// A fixed reason in place of the body.
+    Omitted(&'static str),
 }
 
 fn write_relution_response_at(enabled: bool, path: &Path, event: ResponseLogEvent<'_>) {
@@ -82,9 +86,9 @@ fn write_relution_diagnostic_line(path: &Path, line: &str) {
     let Some(directory) = path.parent() else {
         return;
     };
-    if !*RELUTION_DEBUG_LOG_SECURITY_READY
-        .get_or_init(|| prepare_diagnostic_directory(directory, path))
-    {
+    if !*RELUTION_DEBUG_LOG_SECURITY_READY.get_or_init(|| {
+        super::prepare_log_directory(directory) && prepare_diagnostic_directory(directory, path)
+    }) {
         return;
     }
     append_rotating(path, line);
@@ -107,11 +111,6 @@ fn write_relution_diagnostic(mut writer: impl Write, line: &str) {
     let _ = writeln!(writer, "APPPORT_RELUTION_DIAGNOSTIC {line}");
 }
 
-#[cfg(test)]
-fn terminal_diagnostics_enabled_for(diagnostics_enabled: bool, debug_assertions: bool) -> bool {
-    diagnostics_enabled && debug_assertions
-}
-
 fn response_diagnostic_line(enabled: bool, event: &ResponseLogEvent<'_>) -> Option<String> {
     enabled.then(|| {
         serde_json::json!({
@@ -120,7 +119,10 @@ fn response_diagnostic_line(enabled: bool, event: &ResponseLogEvent<'_>) -> Opti
             "status": event.status,
             "attempt": event.attempt,
             "disposition": safe_disposition(event.disposition),
-            "body": sanitize_response_body(event.body),
+            "body": match event.body {
+                LoggedBody::Json(body) => sanitize_response_body(body),
+                LoggedBody::Omitted(reason) => reason.to_owned(),
+            },
         })
         .to_string()
     })
@@ -141,7 +143,8 @@ fn safe_method(method: &str) -> &str {
     }
 }
 
-fn api_path_only(path: &str) -> String {
+/// The path without its query and with every identifier replaced.
+pub(crate) fn api_path_only(path: &str) -> String {
     let path = path.split(['?', '#']).next().unwrap_or_default();
     if path.starts_with("/api/") {
         let segments = path.split('/').collect::<Vec<_>>();

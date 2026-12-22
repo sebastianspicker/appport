@@ -1,20 +1,25 @@
 use super::{
     api_path_only, append_rotating, icon_content_type, icon_response_diagnostic_line,
-    is_reparse_point, redact_json, response_diagnostic_line, terminal_diagnostics_enabled_for,
-    write_relution_diagnostic, write_relution_response_at, ResponseLogEvent,
-    FILE_ATTRIBUTE_REPARSE_POINT, MAX_FILE_BYTES, MAX_RELUTION_DIAGNOSTIC_BODY_BYTES,
+    is_reparse_point, redact_json, response_diagnostic_line, write_relution_diagnostic,
+    write_relution_response_at, LoggedBody, ResponseLogEvent, FILE_ATTRIBUTE_REPARSE_POINT,
+    MAX_FILE_BYTES, MAX_RELUTION_DIAGNOSTIC_BODY_BYTES,
 };
 #[cfg(windows)]
 use super::{existing_diagnostic_file_is_safe, prepare_diagnostic_directory};
 use crate::infrastructure::logging::sanitize;
 use serde_json::Value;
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::Write,
+    path::PathBuf,
+    time::{Duration, SystemTime},
+};
 
 #[test]
 fn strips_controls_and_masks_tokens() {
     assert_eq!(
         sanitize("Bearer abc\naccess_token=xyz"),
-        "Bearer [redacted]access_token=[redacted]"
+        "Bearer [redacted] access_token=[redacted]"
     );
 }
 
@@ -37,11 +42,11 @@ fn disabled_response_diagnostics_do_not_create_a_log_file() {
 }
 
 #[test]
-fn terminal_diagnostics_require_the_compiled_opt_in_and_debug_assertions() {
-    assert!(terminal_diagnostics_enabled_for(true, true));
-    assert!(!terminal_diagnostics_enabled_for(false, true));
-    assert!(!terminal_diagnostics_enabled_for(true, false));
-    assert!(!terminal_diagnostics_enabled_for(false, false));
+fn an_omission_reason_is_logged_as_given() {
+    let mut event = response_event("GET", "/api/management/v1/users", 200, 1, "complete", b"");
+    event.body = LoggedBody::Omitted("[response body unavailable]");
+    let line = response_diagnostic_line(true, &event).unwrap();
+    assert!(line.contains("[response body unavailable]"), "{line}");
 }
 
 #[test]
@@ -253,7 +258,7 @@ fn response_event<'a>(
         status,
         attempt,
         disposition,
-        body,
+        body: LoggedBody::Json(body),
     }
 }
 
@@ -268,4 +273,25 @@ fn response_log_files_rotate_before_exceeding_the_limit() {
     assert!(fs::metadata(&path).unwrap().len() <= MAX_FILE_BYTES);
     assert!(fs::metadata(&rotated).unwrap().len() <= MAX_FILE_BYTES);
     let _ = fs::remove_dir_all(path.parent().unwrap());
+}
+
+#[test]
+fn logs_expire_after_seven_days_without_a_write() {
+    let day = Duration::from_secs(24 * 60 * 60);
+    for (name, age, kept) in [("recent", day * 6, true), ("expired", day * 8, false)] {
+        let path = test_log_path(name);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(&path, "old\n").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(SystemTime::now() - age)
+            .unwrap();
+        append_rotating(&path, "new");
+        let log = fs::read_to_string(&path).unwrap();
+        assert_eq!(log.contains("old"), kept, "{name}");
+        assert!(log.contains("new"));
+        let _ = fs::remove_dir_all(path.parent().unwrap());
+    }
 }

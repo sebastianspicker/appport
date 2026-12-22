@@ -24,6 +24,27 @@
   border-radius: var(--radius-1);
 }
 
+.request-results {
+  --result-tone: var(--attention);
+}
+
+.request-results .confirmed {
+  --result-tone: var(--ok);
+}
+
+.request-results p {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-4);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.request-results .icon {
+  color: var(--result-tone);
+}
+
 .version-rail {
   display: flex;
   align-items: baseline;
@@ -180,6 +201,10 @@
   margin: 0;
 }
 
+.check-note {
+  flex-basis: 100%;
+}
+
 .status-note code,
 .unknown-action code {
   overflow-wrap: anywhere;
@@ -253,6 +278,14 @@
 
 .state > * {
   max-width: 560px;
+}
+
+.state ~ .refresh-button {
+  margin-top: var(--space-4);
+}
+
+.state ~ .support-panel {
+  margin-top: var(--space-6);
 }
 
 .state h2 {

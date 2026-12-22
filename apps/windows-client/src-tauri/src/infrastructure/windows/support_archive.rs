@@ -18,6 +18,9 @@ pub(super) struct ManifestMetadata<'a> {
     pub(super) source_revision: &'a str,
 }
 
+/// The earliest valid ZIP date. The manifest holds the real time; zero is not a valid date.
+const DOS_DATE_1980_01_01: u16 = 0x0021;
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BundleManifest {
@@ -104,7 +107,7 @@ fn append_local_header(archive: &mut Vec<u8>, name: &[u8], contents: &[u8], size
     put_u16(archive, 0);
     put_u16(archive, 0);
     put_u16(archive, 0);
-    put_u16(archive, 0);
+    put_u16(archive, DOS_DATE_1980_01_01);
     put_u32(archive, crc);
     put_u32(archive, size);
     put_u32(archive, size);
@@ -121,7 +124,7 @@ fn append_central_header(central: &mut Vec<u8>, name: &[u8], size: u32, crc: u32
     put_u16(central, 0);
     put_u16(central, 0);
     put_u16(central, 0);
-    put_u16(central, 0);
+    put_u16(central, DOS_DATE_1980_01_01);
     put_u32(central, crc);
     put_u32(central, size);
     put_u32(central, size);
@@ -172,7 +175,7 @@ fn crc32(bytes: &[u8]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::{manifest_bytes, zip_stored, ManifestMetadata, BUNDLE_FILES};
+    use super::{crc32, manifest_bytes, zip_stored, ManifestMetadata, BUNDLE_FILES};
     use crate::infrastructure::windows::support::SupportError;
 
     fn files() -> Vec<(&'static str, Vec<u8>)> {
@@ -215,6 +218,28 @@ mod tests {
             zip_stored(&files, usize::MAX).unwrap_err(),
             SupportError::AssemblyFailed
         );
+    }
+
+    #[test]
+    fn the_central_directory_locates_every_file_with_its_checksum() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+        let files = files();
+        let archive = zip_stored(&files, usize::MAX).unwrap();
+        let u16_at = |at: usize| usize::from(u16::from_le_bytes([archive[at], archive[at + 1]]));
+        let u32_at = |at: usize| u32::from_le_bytes(archive[at..at + 4].try_into().unwrap());
+        let mut entry = u32_at(archive.len() - 6) as usize;
+        for (name, contents) in &files {
+            assert_eq!(u32_at(entry), 0x0201_4b50);
+            let local = u32_at(entry + 42) as usize;
+            assert_eq!(u32_at(local), 0x0403_4b50);
+            assert_eq!(u16_at(local + 12), 0x0021);
+            assert_eq!(u32_at(local + 14), crc32(contents));
+            let data = local + 30 + u16_at(local + 26);
+            assert_eq!(&archive[local + 30..data], name.as_bytes());
+            assert_eq!(&archive[data..data + contents.len()], &contents[..]);
+            entry += 46 + u16_at(entry + 28);
+        }
+        assert_eq!(entry, archive.len() - 22);
     }
 
     #[test]

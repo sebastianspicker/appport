@@ -27,9 +27,9 @@ pub(crate) const MAX_ARCHIVE_BYTES: usize = 4 * 1024 * 1024;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SupportCatalogSummary {
-    pub assigned_eligible_count: u32,
-    pub available_count: u32,
-    pub update_count: u32,
+    pub assigned_eligible_count: Option<u32>,
+    pub available_count: Option<u32>,
+    pub update_count: Option<u32>,
 }
 
 #[derive(Clone, Debug)]
@@ -134,11 +134,7 @@ pub(crate) fn open_support_folder() -> Result<(), SupportError> {
     ensure_fixed_output_root(&root)?;
     #[cfg(windows)]
     {
-        crate::infrastructure::windows::system_tools::command("explorer.exe")
-            .map_err(|_| SupportError::AssemblyFailed)?
-            .arg(root)
-            .spawn()
-            .map(|_| ())
+        crate::infrastructure::windows::system_tools::open_folder(&root)
             .map_err(|_| SupportError::AssemblyFailed)
     }
     #[cfg(not(windows))]
@@ -198,7 +194,7 @@ fn assemble_bundle(
     if fs::hard_link(&temporary_archive, &destination).is_err() {
         return Err(SupportError::AssemblyFailed);
     }
-    fs::remove_file(&temporary_archive).map_err(|_| SupportError::AssemblyFailed)?;
+    // The bundle is complete here. The caller removes the temporary folder with this copy.
     if secure_current_user(&destination).is_err() {
         let _ = fs::remove_file(&destination);
         return Err(SupportError::Containment);
@@ -289,22 +285,22 @@ mod tests {
                 app_version: "0.1.0".into(),
                 source_revision: "abc123".into(),
                 username: "Ada".into(),
-                device_name: "PC-42".into(),
-                device_status: "managed".into(),
+                device_name: Some("PC-42".into()),
+                device_status: Some("managed".into()),
                 windows_display: "25H2 (10.0.26200.8973)".into(),
                 manufacturer: Some("Contoso".into()),
                 model: Some("Model X".into()),
                 smbios_serial: Some("SN-42".into()),
                 matched_relution_last_ip: None,
                 matched_relution_last_connection_at: None,
-                assigned_eligible_count: 4,
-                available_count: 3,
-                update_count: 1,
+                assigned_eligible_count: Some(4),
+                available_count: Some(3),
+                update_count: Some(1),
             },
             catalog_summary: SupportCatalogSummary {
-                assigned_eligible_count: 4,
-                available_count: 3,
-                update_count: 1,
+                assigned_eligible_count: Some(4),
+                available_count: Some(3),
+                update_count: Some(1),
             },
             network_summary: bounded_network_summary(std::iter::empty()),
             collector_warnings: vec!["smbios_unavailable".into()],

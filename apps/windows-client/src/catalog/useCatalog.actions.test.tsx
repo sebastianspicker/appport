@@ -1,6 +1,6 @@
-import { act, renderHook } from "@testing-library/react";
+import { act } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AppAction, AvailableApp } from "../native-bridge/types";
+import type { AppAction } from "../native-bridge/types";
 import { native } from "../native-bridge/native";
 import {
   availableApp,
@@ -8,72 +8,25 @@ import {
   deferred,
   resetNativeMockDefaults,
 } from "../testing/nativeMock";
-import { copyFor } from "../i18n/copy";
+import {
+  appAction,
+  catalogLoads,
+  refreshCatalog,
+  renderCatalog,
+  restartedApplication,
+  settle,
+} from "../testing/catalogHarness";
 import type { Catalog } from "./model";
-import { useCatalog } from "./useCatalog";
 
 vi.mock("../native-bridge/native", async () => {
   const { createNativeMock } = await import("../testing/nativeMock");
   return { native: createNativeMock() };
 });
 
-function restartedApplication() {
-  return availableApp("firefox", "firefox", {
-    activeActionId: "restart-42",
-    activeActionState: "queued",
-    installState: "available",
-  });
-}
-
-function appAction(
-  state: AppAction["state"],
-  overrides: Partial<AppAction> = {},
-): AppAction {
-  return {
-    id: "action-42",
-    appId: "firefox",
-    deviceId: "device",
-    intent: "install",
-    state,
-    errorCode: null,
-    errorMessage: null,
-    createdAt: "2026-08-21T00:00:00.000Z",
-    updatedAt: "2026-08-21T00:00:00.000Z",
-    ...overrides,
-  };
-}
-
-const catalogLoads = () => vi.mocked(native.loadCatalog).mock.calls.length;
-
 function expectTerminalReload(catalog: Catalog, loadsBefore: number) {
   expect(catalog.actions.get("firefox")?.state).toBe("succeeded");
   expect(catalog.polling.has("firefox")).toBe(false);
   expect(catalogLoads()).toBe(loadsBefore + 1);
-}
-
-/** Lets mocked native results and the React updates they trigger complete. */
-async function settle() {
-  for (let turn = 0; turn < 5; turn += 1)
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(0);
-    });
-}
-
-async function renderCatalog(...apps: AvailableApp[]) {
-  // Each native snapshot is a fresh array, as it is across the IPC boundary.
-  vi.mocked(native.loadCatalog).mockImplementation(async () =>
-    catalogSnapshot(apps.map((application) => ({ ...application }))),
-  );
-  const rendered = renderHook(() => useCatalog("en"));
-  await settle();
-  return rendered;
-}
-
-async function refreshCatalog(catalog: Catalog) {
-  await act(async () => {
-    await catalog.load();
-  });
-  await settle();
 }
 
 beforeEach(() => {
@@ -147,9 +100,9 @@ describe("catalog action workflow", () => {
       );
     const { result } = await renderCatalog(restartedApplication());
 
-    // Clearing resets per-application action generations without a new session.
+    // The result of the first read belongs to the session that ends here.
     act(() => {
-      result.current.control.clear("session-expired");
+      result.current.control.restart("session-expired");
     });
     stale.resolve(appAction("queued", { id: "restart-42" }));
     await settle();
@@ -159,6 +112,25 @@ describe("catalog action workflow", () => {
     expect(result.current.catalog.actions).toEqual(new Map());
     expect(result.current.catalog.polling).toEqual(new Map());
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("polls again after a sign-out that failed", async () => {
+    vi.mocked(native.action).mockResolvedValue(
+      appAction("queued", { id: "restart-42" }),
+    );
+    const { result } = await renderCatalog(restartedApplication());
+    expect(result.current.catalog.polling.get("firefox")).toBe("polling");
+    await act(async () => {
+      result.current.control.cancel();
+      await result.current.control.load();
+    });
+    await settle();
+    expect(result.current.catalog.polling.get("firefox")).toBe("polling");
+    const reads = vi.mocked(native.action).mock.calls.length;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2_000);
+    });
+    expect(vi.mocked(native.action).mock.calls.length).toBeGreaterThan(reads);
   });
 
   it("retries a transient hydration failure on a later catalog refresh", async () => {
@@ -199,22 +171,6 @@ describe("catalog action workflow", () => {
     await settle();
 
     expectTerminalReload(result.current.catalog, loadsBefore);
-  });
-
-  it("points a refused request to the administrator", async () => {
-    vi.mocked(native.act).mockRejectedValue({
-      code: "AUTHORIZATION_DENIED",
-      message: "authorization: account or token lacks required Relution access",
-    });
-    const { result } = await renderCatalog(availableApp());
-
-    await act(async () => {
-      await result.current.catalog.startAction(availableApp());
-    });
-
-    expect(result.current.catalog.actionFailures.get("firefox")).toBe(
-      copyFor("en").authorizationDenied[1],
-    );
   });
 
   it("finishes instead of pausing when the last poll returns a final state", async () => {
@@ -396,7 +352,7 @@ describe("catalog action workflow", () => {
       staleStart = result.current.catalog.startAction(availableApp("alpha"));
     });
     act(() => {
-      result.current.control.clear("session-expired");
+      result.current.control.restart("session-expired");
       currentStart = result.current.catalog.startAction(availableApp("alpha"));
     });
 

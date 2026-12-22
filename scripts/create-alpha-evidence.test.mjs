@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { parseArguments } from "./create-alpha-evidence.mjs";
+import {
+  embeddedSecretScan,
+  isPilotQualified,
+  parseArguments,
+} from "./create-alpha-evidence.mjs";
 import {
   authenticodeInvocation,
   inspectMsiArtifact,
@@ -26,6 +30,57 @@ test("alpha evidence accepts MSI and EXE inputs only with a Windows self-check",
   assert.match(inputs.qualificationUtility, /qualification\.exe$/);
   assert.match(inputs.clientExecutable, /client\.exe$/);
   assert.match(inputs.windowsSelfCheck, /self-check\.json$/);
+});
+
+test("alpha evidence accepts the separator that pnpm forwards", () => {
+  assert.match(
+    parseArguments(["--", "--live-report", "live.json"]).liveReport,
+    /live\.json$/,
+  );
+  assert.throws(() => parseArguments(["--live-report", "live.json", "--"]));
+});
+
+test("the secret scan passes only when the MSI and both executables are clean", () => {
+  const clean = {
+    name: "file",
+    embeddedSecretScanPassed: true,
+    forbiddenMarkers: [],
+  };
+  const dirty = {
+    name: "client.exe",
+    embeddedSecretScanPassed: false,
+    forbiddenMarkers: ["BEGIN EC PRIVATE KEY"],
+  };
+  const files = {
+    msi: clean,
+    qualificationUtility: clean,
+    clientExecutable: clean,
+  };
+  assert.equal(embeddedSecretScan(files).passed, true);
+  assert.equal(
+    embeddedSecretScan({ ...files, clientExecutable: dirty }).passed,
+    false,
+  );
+  assert.equal(
+    embeddedSecretScan({ ...files, clientExecutable: null }).passed,
+    false,
+  );
+});
+
+test("a pilot needs the candidate, the live run and, after writes, the cleanup", () => {
+  const passed = { status: "passed" };
+  const failed = { status: "failed" };
+  const pilot = (ready, profile, liveQualification, cleanupQualification) =>
+    isPilotQualified(
+      ready,
+      { profile },
+      { liveQualification, cleanupQualification },
+    );
+  assert.equal(pilot(true, "read_only", passed, failed), true);
+  assert.equal(pilot(true, "write_qualification", passed, passed), true);
+  assert.equal(pilot(true, "write_qualification", passed, failed), false);
+  assert.equal(pilot(true, "read_only", failed, passed), false);
+  assert.equal(pilot(false, "read_only", passed, passed), false);
 });
 
 test("artifact inspection distinguishes MSI and EXE signatures", () => {
@@ -73,6 +128,17 @@ test("client executable scan fails on a forbidden marker, including UTF-16", () 
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("Authenticode does not inherit the module path of PowerShell 7", () => {
+  const { options } = authenticodeInvocation("candidate.msi", {
+    PSModulePath: "C:\\Program Files\\PowerShell\\7\\Modules",
+    SystemRoot: "C:\\Windows",
+  });
+  assert.deepEqual(options.env, {
+    SystemRoot: "C:\\Windows",
+    APPPORT_AUTHENTICODE_TARGET: "candidate.msi",
+  });
 });
 
 test("Authenticode passes an untrusted artifact path as data", () => {

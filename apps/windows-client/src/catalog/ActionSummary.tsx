@@ -4,9 +4,9 @@ import type {
   AppAction,
   AvailableApp,
 } from "../native-bridge/types";
-import { isRetryable } from "./actionState";
 import { Icon } from "../ui/Icon";
 import { ActionStatus } from "./ActionStatus";
+import { actionStateLabel, failureText } from "./actionText";
 import type { PollingState } from "./model";
 import { UnknownAction } from "./UnknownAction";
 
@@ -14,17 +14,32 @@ type ActionSummaryProps = {
   action?: AppAction;
   application: AvailableApp;
   locale: Locale;
+  /** What the last status check found when it could not settle the action. */
+  note?: string;
   polling?: PollingState;
   state: ActionState | null | undefined;
 };
 
-export function ActionSummary({
+export function ActionSummary({ note, ...props }: ActionSummaryProps) {
+  return (
+    <>
+      <CurrentSummary {...props} />
+      {note && (
+        <p className="check-note status-note" role="status">
+          {note}
+        </p>
+      )}
+    </>
+  );
+}
+
+function CurrentSummary({
   action,
   application,
   locale,
   polling,
   state,
-}: ActionSummaryProps) {
+}: Omit<ActionSummaryProps, "note">) {
   const copy = copyFor(locale);
   if (state === "unknown")
     return (
@@ -105,7 +120,7 @@ function PollingAction({
         ))}
       </span>
       <small>
-        {copy.status}: <code>{action.id}</code>
+        {copy.actionId}: <code>{action.id}</code>
       </small>
     </div>
   );
@@ -131,45 +146,18 @@ function ResolvedAction({
   status: string;
 }) {
   const label = actionStateLabel(state, action?.intent, locale);
-  if (!isFailureWithMessage(state, action))
+  const failure = state === "failed" && failureText(action, locale);
+  if (!failure)
     return <ActionStatus label={label} state={state} status={status} />;
   return (
     <div className="status-line">
       <ActionStatus label={label} state={state} status={status} />
       <p className="inline-error" role="alert">
         <Icon name="error" size={16} />
-        {action.errorMessage}
+        {failure}
       </p>
     </div>
   );
-}
-
-function isFailureWithMessage(
-  state: ActionState,
-  action: AppAction | undefined,
-): action is AppAction & { errorMessage: string } {
-  return isRetryable(state) && Boolean(action?.errorMessage);
-}
-
-function actionStateLabel(
-  state: ActionState,
-  intent: AppAction["intent"] | undefined,
-  locale: Locale,
-) {
-  const copy = copyFor(locale);
-  const labels: Record<string, string> = {
-    queued: copy.actionQueued,
-    sent: copy.actionSent,
-    deferred: copy.actionDeferred,
-    succeeded: copy.actionSucceeded,
-    failed: copy.actionFailed,
-    cancelled: copy.actionCancelled,
-  };
-  if (state === "verifying")
-    return intent === "update"
-      ? copy.actionVerifyingUpdate
-      : copy.actionVerifyingInstall;
-  return labels[state] ?? state;
 }
 
 function VersionRail({

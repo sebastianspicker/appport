@@ -48,8 +48,9 @@ Atkinson Hyperlegible fonts under the SIL Open Font License.
 
 Run `pnpm demo:verify` for type checks, tests, a production build, and code-quality
 checks. It also checks the output for accidental dependencies on native commands,
-credential fields, network and storage APIs, source maps, symlinks, or
-non-relative entry-point assets.
+credential fields, network and storage APIs, source maps, symlinks, unexpected file
+types, or non-relative entry-point assets. The content security policy must match
+exactly, and the font license must be included.
 
 The [README tour](../../README.md#screenshot-tour) and
 [screenshot notes](../../docs/assets/screenshots/README.md) cover the main screens.

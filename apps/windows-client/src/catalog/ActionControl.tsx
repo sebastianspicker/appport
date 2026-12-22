@@ -52,12 +52,14 @@ export function ActionControl(props: ActionControlProps) {
         {copy.resumePolling}
       </button>
     );
-  if (busy || (state && !isTerminalActionState(state)))
+  if (busy)
     return (
       <button className="action-button secondary" disabled>
         {copy.starting}
       </button>
     );
+  // A running action has its own status next to this control.
+  if (state && !isTerminalActionState(state)) return null;
   if (!writesEnabled) return null;
   return (
     <ActionButton

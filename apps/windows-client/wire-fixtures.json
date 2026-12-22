@@ -390,17 +390,17 @@
     "appVersion": "1.0.0",
     "sourceRevision": "0123456789abcdef",
     "username": "ada",
-    "deviceName": "WIN-DEVICE-01",
-    "deviceStatus": "COMPLIANT",
+    "deviceName": null,
+    "deviceStatus": null,
     "windowsDisplay": "Windows 11 Pro 24H2",
     "manufacturer": null,
     "model": null,
     "smbiosSerial": null,
     "matchedRelutionLastIp": null,
     "matchedRelutionLastConnectionAt": null,
-    "assignedEligibleCount": 0,
-    "availableCount": 0,
-    "updateCount": 0
+    "assignedEligibleCount": null,
+    "availableCount": null,
+    "updateCount": null
   },
   "SupportBundleResult": {
     "bundleFileName": "appport-support-20260101T000000Z.zip",
@@ -423,6 +423,10 @@
     {
       "code": "DEVICE_MATCH_FAILED",
       "message": "device_match_failed: device evidence did not identify exactly one assigned Windows device"
+    },
+    {
+      "code": "TOKEN_TOO_LONG",
+      "message": "token_too_long: Windows cannot store this sign-in"
     },
     {
       "code": "SERVER",

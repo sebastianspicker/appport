@@ -45,7 +45,9 @@ export function CatalogToolbar({
         <p aria-live="polite">
           {catalog.phase === "ready" || catalog.phase === "empty"
             ? (filtered
-                ? copy.filteredResultsCount
+                ? catalog.apps.length === 1
+                  ? copy.filteredResultCount
+                  : copy.filteredResultsCount
                 : catalog.rows.length === 1
                   ? copy.resultCount
                   : copy.resultsCount

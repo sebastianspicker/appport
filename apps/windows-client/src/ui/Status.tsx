@@ -8,7 +8,7 @@ export function Status({
   locale,
 }: {
   problem: ClientProblem;
-  retry: () => Promise<void>;
+  retry: () => void;
   locale: Locale;
 }) {
   const copy = copyFor(locale);
@@ -50,7 +50,7 @@ function StatusRetry({
   label,
 }: {
   problem: ClientProblem;
-  retry: () => Promise<void>;
+  retry: () => void;
   label: string;
 }) {
   if (
@@ -59,17 +59,11 @@ function StatusRetry({
       "empty",
       "authorization-denied",
       "device-match-failed",
-      "session-expired",
     ].includes(problem)
   )
     return null;
   return (
-    <button
-      className="secondary action-button"
-      onClick={() => {
-        void retry();
-      }}
-    >
+    <button className="secondary action-button" onClick={retry}>
       {label}
     </button>
   );

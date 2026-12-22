@@ -1,26 +1,25 @@
 import { useEffect, useRef } from "react";
 import { copyFor, type Copy, type Locale } from "../i18n/copy";
-import type { NativeBootstrap } from "../native-bridge/types";
 import { SupportConfirmationDialog } from "./SupportConfirmationDialog";
 import { SupportDetailsList } from "./SupportDetails";
 import { useSupportWorkflow } from "./useSupportWorkflow";
 
 export function SupportPanel({
-  bootstrap,
+  identity,
   locale,
   active = true,
 }: {
-  bootstrap: NativeBootstrap;
+  identity: string;
   locale: Locale;
   active?: boolean;
 }) {
   const copy = copyFor(locale);
   const generateButtonRef = useRef<HTMLButtonElement>(null);
-  const workflow = useSupportWorkflow(bootstrap, locale);
+  const workflow = useSupportWorkflow(identity, locale);
   const { loadDetails } = workflow;
   useEffect(() => {
     if (active) void loadDetails().catch(() => {});
-  }, [active, loadDetails, bootstrap.user.displayName, bootstrap.device.name]);
+  }, [active, loadDetails, identity]);
   const busy = workflow.isGenerating || workflow.isLoading;
   return (
     <section className="support-panel" aria-label={copy.support}>
@@ -110,10 +109,12 @@ function SupportFeedback({
       )}
       {workflow.bundle && workflow.bundle.warnings.length > 0 && (
         <p className="support-warning" role="status">
-          {copy.supportWarnings.replace(
-            "{count}",
-            String(workflow.bundle.warnings.length),
-          )}
+          {workflow.bundle.warnings.length === 1
+            ? copy.supportWarning
+            : copy.supportWarnings.replace(
+                "{count}",
+                String(workflow.bundle.warnings.length),
+              )}
         </p>
       )}
       {workflow.error && (

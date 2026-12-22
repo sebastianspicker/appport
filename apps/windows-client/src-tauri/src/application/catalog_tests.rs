@@ -1,8 +1,9 @@
-use super::{join2, AuthorizedCatalog, CatalogService, DeviceSummary, RelutionClient};
+use super::{join2, AuthorizedCatalog, CatalogService, RelutionClient, NOT_PERMITTED};
 use crate::error::Error;
 use crate::{
     application::test_support::{client as test_client, run, server, Response},
     domain::{catalog::AppInstallState, device::DeviceEvidence},
+    infrastructure::test_listener::accept,
 };
 use std::{
     io::{Read, Write},
@@ -15,6 +16,8 @@ use std::{
     time::Duration,
 };
 
+#[path = "catalog_access_tests.rs"]
+mod access;
 #[path = "catalog_concurrency_tests.rs"]
 mod concurrency;
 #[path = "catalog_icon_tests.rs"]
@@ -23,14 +26,6 @@ mod icons;
 mod performance;
 #[path = "catalog_snapshot_tests.rs"]
 mod snapshots;
-
-fn device() -> DeviceSummary {
-    DeviceSummary {
-        id: "device".into(),
-        name: "Device".into(),
-        status: "COMPLIANT".into(),
-    }
-}
 
 fn client(base: url::Url) -> Arc<RelutionClient> {
     test_client(base, true)
@@ -67,6 +62,9 @@ fn catalog_body_response(
     groups: &str,
     inventory: &str,
 ) -> Option<Response> {
+    if request.contains("/devices/baseInfo/query") {
+        return Some(assigned_device_response("device", "Device"));
+    }
     if request.contains("/content/apps/baseInfo") {
         return Some(Response::json(200, body));
     }
@@ -89,9 +87,6 @@ fn assigned_device_response(id: &str, name: &str) -> Response {
 }
 
 fn snapshot_catalog_response(request: &str, body: &str) -> Option<Response> {
-    if request.contains("/devices/baseInfo/query") {
-        return Some(assigned_device_response("device", "Device"));
-    }
     catalog_body_response(request, body, r#"{"groups":[]}"#, r#"{"results":[]}"#)
 }
 
@@ -140,7 +135,7 @@ fn concurrent_server(
     let handle = thread::spawn(move || {
         let mut handlers = Vec::with_capacity(expected);
         for _ in 0..expected {
-            let (mut stream, _) = listener.accept().expect("server request");
+            let mut stream = accept(&listener);
             let response = Arc::clone(&response);
             let count = Arc::clone(&count);
             handlers.push(thread::spawn(move || {
@@ -149,15 +144,15 @@ fn concurrent_server(
                 let response =
                     response(std::str::from_utf8(&request[..bytes]).expect("HTTP text"));
                 count.fetch_add(1, Ordering::SeqCst);
-                write!(
+                // The client leaves early when its session ends.
+                let _ = write!(
                     stream,
                     "HTTP/1.1 {} OK\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                     response.status,
                     response.content_type,
                     response.body.len(),
                     response.body
-                )
-                .expect("write response");
+                );
             }));
         }
         for handler in handlers {
@@ -173,7 +168,7 @@ fn concurrent_server(
 
 #[test]
 fn catalog_permissions_fail_closed_but_allow_direct_group_and_recursive_assignments() {
-    let (base, requests, handle) = server(8, |request| {
+    let (base, requests, handle) = server(9, |request| {
         if let Some(response) = catalog_read_response(
             request,
             &[
@@ -210,13 +205,10 @@ fn catalog_permissions_fail_closed_but_allow_direct_group_and_recursive_assignme
             r#"{"results":[{"read":false,"userGroupInfo":{"uuid":"user","type":"USER"}}]}"#,
         )
     });
-    let service = CatalogService::new(client(base));
-
-    let result =
-        run(service.authorized_catalog("token", "user", &device(), "en-US")).expect("catalog");
+    let result = authorize(base).expect("catalog");
 
     handle.join().expect("mock server");
-    assert_eq!(requests.load(Ordering::SeqCst), 8);
+    assert_eq!(requests.load(Ordering::SeqCst), 9);
     assert_eq!(result.assigned_eligible_count, 3);
     assert_eq!(
         result
@@ -228,25 +220,24 @@ fn catalog_permissions_fail_closed_but_allow_direct_group_and_recursive_assignme
     );
 }
 
-/// Authorizes directly permitted `entries` against `inventory`: one catalog, group,
+/// One refresh for the assigned user, without a cached snapshot.
+fn authorize(base: url::Url) -> Result<AuthorizedCatalog, Error> {
+    run(snapshot_service(base).authorized_snapshot("token", "user", 7, "en-US", true))
+}
+
+/// Authorizes directly permitted `entries` against `inventory`: one device, catalog, group,
 /// and inventory read plus one permission read per entry.
 fn authorized_with_inventory(
     entries: &'static [(&'static str, &'static str)],
     inventory: &'static str,
 ) -> AuthorizedCatalog {
-    let (base, requests, handle) = server(3 + entries.len(), move |request| {
+    let (base, requests, handle) = server(4 + entries.len(), move |request| {
         catalog_read_response(request, entries, r#"{"groups":[]}"#, inventory)
             .unwrap_or_else(direct_user_permission)
     });
-    let result = run(CatalogService::new(client(base)).authorized_catalog(
-        "token",
-        "user",
-        &device(),
-        "en-US",
-    ))
-    .expect("catalog");
+    let result = authorize(base).expect("catalog");
     handle.join().expect("mock server");
-    assert_eq!(requests.load(Ordering::SeqCst), 3 + entries.len());
+    assert_eq!(requests.load(Ordering::SeqCst), 4 + entries.len());
     result
 }
 
@@ -279,7 +270,7 @@ fn an_unclassifiable_installed_version_hides_only_its_own_row() {
 
 #[test]
 fn credential_generation_fences_cold_catalog_reads_and_authorizes_icon_fetches() {
-    let (base, requests, handle) = server(9, |request| {
+    let (base, requests, handle) = server(11, |request| {
         if let Some(response) = allowed_catalog_response(request) {
             return response;
         }
@@ -290,16 +281,16 @@ fn credential_generation_fences_cold_catalog_reads_and_authorizes_icon_fetches()
             body: "png".into(),
         }
     });
-    let service = CatalogService::new(client(base));
+    let service = snapshot_service(base);
     assert_eq!(
-        run(service.cached_authorized_catalog("token", "user", &device(), 7, "en-US"))
+        run(service.authorized_snapshot("token", "user", 7, "en-US", false))
             .expect("initial catalog")
             .rows
             .len(),
         1
     );
     assert_eq!(
-        run(service.cached_authorized_catalog("token", "user", &device(), 7, "en-US"))
+        run(service.authorized_snapshot("token", "user", 7, "en-US", false))
             .expect("cached catalog")
             .rows
             .len(),
@@ -313,10 +304,10 @@ fn credential_generation_fences_cold_catalog_reads_and_authorizes_icon_fetches()
         .is_some());
     assert!(matches!(
         run(service.icon("token", "user", "denied", 7, "en-US")),
-        Err(error) if error == Error::server("application is not permitted")
+        Err(error) if error == Error::authorization(NOT_PERMITTED)
     ));
     assert_eq!(
-        run(service.cached_authorized_catalog("token", "user", &device(), 8, "en-US"))
+        run(service.authorized_snapshot("token", "user", 8, "en-US", false))
             .expect("next generation catalog")
             .rows
             .len(),
@@ -324,29 +315,28 @@ fn credential_generation_fences_cold_catalog_reads_and_authorizes_icon_fetches()
     );
 
     handle.join().expect("mock server");
-    assert_eq!(requests.load(Ordering::SeqCst), 9);
+    assert_eq!(requests.load(Ordering::SeqCst), 11);
 }
 
 #[test]
 fn invalidation_refreshes_only_the_current_generation_and_rejects_the_prior_one() {
-    let (base, requests, handle) = server(12, |request| {
+    let (base, requests, handle) = server(15, |request| {
         allowed_catalog_response(request).expect("catalog request")
     });
-    let service = CatalogService::new(client(base));
-    run(service.cached_authorized_catalog("token", "user", &device(), 7, "en-US"))
-        .expect("initial catalog");
+    let service = snapshot_service(base);
+    run(service.authorized_snapshot("token", "user", 7, "en-US", false)).expect("initial catalog");
     run(service.invalidate_apps(7)).expect("current generation invalidated");
-    run(service.cached_authorized_catalog("token", "user", &device(), 7, "en-US"))
+    run(service.authorized_snapshot("token", "user", 7, "en-US", false))
         .expect("refreshed catalog");
-    run(service.cached_authorized_catalog("token", "user", &device(), 8, "en-US"))
+    run(service.authorized_snapshot("token", "user", 8, "en-US", false))
         .expect("advanced generation catalog");
     assert!(matches!(
-        run(service.cached_authorized_catalog("token", "user", &device(), 7, "en-US")),
+        run(service.authorized_snapshot("token", "user", 7, "en-US", false)),
         Err(error) if error == Error::session_expired("stale cache generation")
     ));
 
     handle.join().expect("mock server");
-    assert_eq!(requests.load(Ordering::SeqCst), 12);
+    assert_eq!(requests.load(Ordering::SeqCst), 15);
 }
 
 #[test]
@@ -388,29 +378,4 @@ fn expired_snapshot_is_refreshed_instead_of_used_as_fallback() {
 
     handle.join().expect("mock server");
     assert_eq!(requests.load(Ordering::SeqCst), 10);
-}
-
-impl CatalogService {
-    async fn cached_authorized_catalog(
-        &self,
-        token: &str,
-        user_uuid: &str,
-        device: &DeviceSummary,
-        generation: u64,
-        locale: &str,
-    ) -> Result<AuthorizedCatalog, Error> {
-        let context = self.cache.context(generation, locale)?;
-        if let Some(catalog) = self.cache.catalog(generation, locale, self.catalog_ttl)? {
-            return Ok(catalog);
-        }
-        let _refresh = self.catalog_refresh.lock().await;
-        if let Some(catalog) = self.cache.refreshed_since(&context, self.catalog_ttl)? {
-            return Ok(catalog);
-        }
-        let catalog = self
-            .authorized_catalog(token, user_uuid, device, locale)
-            .await?;
-        self.cache.store_catalog(&context, catalog.clone())?;
-        Ok(catalog)
-    }
 }

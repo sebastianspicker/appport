@@ -1,4 +1,6 @@
-use super::{catalog, client, concurrent_server, device, run, CatalogService, Response};
+use super::{
+    assigned_device_response, catalog, client, concurrent_server, run, snapshot_service, Response,
+};
 use crate::error::Error;
 use crate::{
     domain::{
@@ -68,7 +70,7 @@ fn benchmark_catalog_refresh() {
         },
         "currentComparison": {
             "serialReferenceNote": "Current remeasurement of the former sequential catalog, groups, inventory, and per-app direct-permission request shape; it is representative reference code, not the original production implementation.",
-            "optimizedNote": "Current production CatalogService::authorized_catalog path using the same pre-resolved device and synthetic HTTP fixture.",
+            "optimizedNote": "Current production CatalogService::authorized_snapshot path with the same synthetic HTTP fixture; it also resolves the device.",
             "results": results,
         },
     });
@@ -89,12 +91,12 @@ fn measure_serial_reference(app_count: usize) -> Measurement {
 
 fn measure_optimized_catalog(app_count: usize) -> Measurement {
     let (base, requests, handle) = benchmark_server(app_count);
-    let service = CatalogService::new(client(base));
+    let service = snapshot_service(base);
     let mut samples_ms = Vec::with_capacity(REPETITIONS);
     let mut row_ids = Vec::new();
     for iteration in 0..(WARMUPS + REPETITIONS) {
         let started = Instant::now();
-        let result = run(service.authorized_catalog("token", "user", &device(), "en-US"))
+        let result = run(service.authorized_snapshot("token", "user", 7, "en-US", true))
             .expect("optimized catalog");
         let elapsed = started.elapsed().as_secs_f64() * 1_000.0;
         let ids = result
@@ -154,7 +156,7 @@ fn finish_measurement(
     request_count: usize,
     row_ids: Vec<String>,
 ) -> Measurement {
-    let requests_per_refresh = app_count + app_count.div_ceil(100) + 2;
+    let requests_per_refresh = app_count + app_count.div_ceil(100) + 3;
     assert_eq!(
         request_count,
         requests_per_refresh * (WARMUPS + REPETITIONS)
@@ -179,7 +181,7 @@ fn benchmark_server(
             .map(|page| catalog_page_body(app_count, page * 100))
             .collect::<Vec<_>>(),
     );
-    let expected = (app_count + app_count.div_ceil(100) + 2) * (WARMUPS + REPETITIONS);
+    let expected = (app_count + app_count.div_ceil(100) + 3) * (WARMUPS + REPETITIONS);
     concurrent_server(expected, move |request| {
         if request.contains("/content/apps/baseInfo") {
             let offset = request
@@ -195,6 +197,9 @@ fn benchmark_server(
                 })
                 .expect("catalog offset");
             return Response::json(200, bodies[offset / 100].as_str());
+        }
+        if request.contains("/devices/baseInfo/query") {
+            return assigned_device_response("device", "Device");
         }
         if request.contains("/security/users/user/groups") {
             return Response::json(200, r#"{"groups":[]}"#);
@@ -227,9 +232,10 @@ fn catalog_page_body(app_count: usize, offset: usize) -> String {
 }
 
 async fn serial_reference(client: &RelutionClient) -> Result<Vec<String>, Error> {
+    let _device = client.assigned_devices("token", "user").await?;
     let entries = client.catalog("token", "en-US").await?;
     let group_ids = client.user_groups("token", "user").await?;
-    let inventory = client.installed_apps("token", &device().id).await?;
+    let inventory = client.installed_apps("token", "device").await?;
     let mut rows = Vec::new();
     for entry in entries {
         let Some(app) = app_from(entry, client.native_app_uuid()) else {
@@ -249,13 +255,8 @@ async fn serial_reference(client: &RelutionClient) -> Result<Vec<String>, Error>
         if !allowed {
             continue;
         }
-        let installed = inventory.iter().find(|item| {
-            item.app_id
-                .as_deref()
-                .is_some_and(|id| same_uuid(id, &app.id))
-        });
         if let CatalogInventoryClassification::Visible(app) =
-            classify_catalog_inventory(app, installed)?
+            classify_catalog_inventory(app, &inventory)?
         {
             rows.push(app.id);
         }

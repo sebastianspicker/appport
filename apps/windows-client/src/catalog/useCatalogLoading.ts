@@ -27,6 +27,12 @@ function isCurrentRequest(
   );
 }
 
+/** A newer load discards the answer of a running refresh, so it has to refresh as well. */
+function takeOverForce(owed: MutableRefObject<boolean>, forceRefresh: boolean) {
+  owed.current ||= forceRefresh;
+  return owed.current;
+}
+
 /** Owns the loaded catalog snapshot and fences each request by session and request id. */
 export function useCatalogLoading({
   generation,
@@ -38,12 +44,15 @@ export function useCatalogLoading({
   const [apps, setApps] = useState<AvailableApp[]>([]);
   const [phase, setPhase] = useState<CatalogPhase>("loading");
   const [catalogRevision, setCatalogRevision] = useState("");
+  const [signedIn, setSignedIn] = useState<boolean>();
   const requestId = useRef(0);
   const requestedView = useRef<View | undefined>(undefined);
+  const forceOwed = useRef(false);
   const load = useCallback(
     async (activeView?: View, showLoading = true, forceRefresh = false) => {
       const currentRequest = ++requestId.current;
       const currentGeneration = generation.current;
+      const force = takeOverForce(forceOwed, forceRefresh);
       if (showLoading) setPhase("loading");
       const selectedView = activeView ?? (await resolveView());
       if (
@@ -60,7 +69,7 @@ export function useCatalogLoading({
       try {
         const snapshot = await native.loadCatalog({
           view: selectedView,
-          forceRefresh,
+          forceRefresh: force,
         });
         if (
           !isCurrentRequest(
@@ -72,11 +81,13 @@ export function useCatalogLoading({
           )
         )
           return;
+        forceOwed.current = false;
         setIconCatalogRevision(snapshot.catalogRevision);
         setCatalogRevision(snapshot.catalogRevision);
         setBootstrap(snapshot.bootstrap);
         setApps(snapshot.apps);
         setPhase(snapshot.apps.length ? "ready" : "empty");
+        setSignedIn(true);
       } catch (error) {
         if (
           isCurrentRequest(
@@ -86,8 +97,12 @@ export function useCatalogLoading({
             currentGeneration,
             currentRequest,
           )
-        )
-          setPhase(problemFor(error));
+        ) {
+          forceOwed.current = false;
+          const problem = problemFor(error);
+          setPhase(problem);
+          setSignedIn(problem !== "session-expired");
+        }
       }
     },
     [generation, mounted, resolveView],
@@ -99,6 +114,16 @@ export function useCatalogLoading({
     setBootstrap(undefined);
     setApps([]);
     setPhase(next);
+    setSignedIn(next !== "session-expired");
   }, []);
-  return { apps, bootstrap, catalogRevision, clear, load, phase, setPhase };
+  return {
+    apps,
+    bootstrap,
+    catalogRevision,
+    clear,
+    load,
+    phase,
+    setPhase,
+    signedIn,
+  };
 }

@@ -3,7 +3,6 @@ import { native } from "../native-bridge/native";
 type Subscriber = (source: string | null) => void;
 type Request = {
   appId: string;
-  revision: string;
   generation: number;
   subscribers: Set<Subscriber>;
   started: boolean;
@@ -38,7 +37,7 @@ function drain() {
     request.started = true;
     active += 1;
     void native
-      .icon(request.appId, request.revision)
+      .icon(request.appId)
       .then((source) => {
         if (request.generation !== generation) return;
         remember(request.appId, source);
@@ -90,7 +89,6 @@ export function subscribeIcon(
   if (!request) {
     request = {
       appId,
-      revision,
       generation,
       subscribers: new Set(),
       started: false,

@@ -103,6 +103,8 @@ function isQualificationOrigin(value) {
 
 function parseQualificationOrigin(value) {
   if (!value || value.trim() !== value || value.length > 2048) return null;
+  // URL drops an empty query or fragment; the Rust build rejects both.
+  if (/[?#]/.test(value)) return null;
   try {
     return new URL(value);
   } catch {
@@ -122,7 +124,7 @@ function isSecureRootOrigin(url) {
 }
 
 function isPlaceholderHost(url) {
-  const host = url.hostname.toLowerCase();
+  const host = url.hostname.toLowerCase().replace(/\.$/, "");
   return ["localhost", "invalid", "example.com", "example.test"].some(
     (placeholder) => host === placeholder || host.endsWith(`.${placeholder}`),
   );

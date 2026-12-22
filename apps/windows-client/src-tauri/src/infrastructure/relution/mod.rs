@@ -17,6 +17,15 @@ const MAX_PAGINATED_JSON_BYTES: usize = 64 * 1024 * 1024;
 const PAGE_SIZE: usize = 100;
 const MAX_PAGES: usize = 100;
 
+/// IDs come from responses, so only a UUID may reach the log as it is.
+pub(crate) fn loggable_id(id: &str) -> &str {
+    if valid_id(id) {
+        id
+    } else {
+        "[invalid id]"
+    }
+}
+
 fn valid_id(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 36
@@ -89,17 +98,30 @@ impl RelutionConfig {
     }
 }
 
+/// An unreachable host fails fast instead of using up the whole request timeout.
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
 impl RelutionClient {
-    pub fn new(config: RelutionConfig) -> Result<Self, Error> {
-        Self::with_timeout(config, Duration::from_secs(20))
+    /// Without a `proxy`, only the environment variables for proxies apply.
+    pub fn new(config: RelutionConfig, proxy: Option<reqwest::Proxy>) -> Result<Self, Error> {
+        Self::with_timeout(config, proxy, Duration::from_secs(20))
     }
 
-    pub(crate) fn with_timeout(config: RelutionConfig, timeout: Duration) -> Result<Self, Error> {
+    pub(crate) fn with_timeout(
+        config: RelutionConfig,
+        proxy: Option<reqwest::Proxy>,
+        timeout: Duration,
+    ) -> Result<Self, Error> {
+        let mut http = reqwest::Client::builder()
+            .timeout(timeout)
+            .connect_timeout(timeout.min(CONNECT_TIMEOUT))
+            .redirect(reqwest::redirect::Policy::none());
+        if let Some(proxy) = proxy {
+            http = http.proxy(proxy);
+        }
         Ok(Self {
             config,
-            http: reqwest::Client::builder()
-                .timeout(timeout)
-                .redirect(reqwest::redirect::Policy::none())
+            http: http
                 .build()
                 .map_err(|_| Error::configuration("HTTP client unavailable"))?,
         })
@@ -115,7 +137,11 @@ impl RelutionClient {
     }
 
     pub async fn connect(&self, username: &str, token: &str) -> Result<ConnectedIdentity, Error> {
-        if username.trim().is_empty() || token.trim().is_empty() {
+        // Relution tokens travel in a header, which takes visible ASCII only.
+        if username.trim().is_empty()
+            || token.is_empty()
+            || !token.bytes().all(|byte| byte.is_ascii_graphic())
+        {
             return Err(Error::session_expired("invalid Relution credentials"));
         }
         let users: Vec<dto::User> = self
@@ -123,6 +149,7 @@ impl RelutionClient {
                 "/api/management/v1/security/users/baseInfo/query",
                 token,
                 json!({"searches":[username.trim()],"getItems":true,"getNonpagedCount":true}),
+                pagination::Completeness::BestEffort,
             )
             .await?;
         let matches: Vec<_> = users
@@ -148,4 +175,5 @@ impl RelutionClient {
 
 mod actions;
 mod icons;
+mod pagination;
 mod transport;

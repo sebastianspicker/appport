@@ -1,10 +1,8 @@
 /* eslint-disable react-hooks/refs, react-hooks/set-state-in-effect -- identity-bound native requests require synchronous invalidation fencing. */
-import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { copyFor, type Locale } from "../i18n/copy";
-import { native } from "../native-bridge/native";
+import { native, writeClipboardText } from "../native-bridge/native";
 import type {
-  NativeBootstrap,
   SupportBundleResult,
   SupportDetails,
 } from "../native-bridge/types";
@@ -12,9 +10,9 @@ import { formatSupportBytes, formatSupportDetails } from "./SupportDetails";
 
 type DetailsForIdentity = { identity: string; value: SupportDetails };
 
-export function useSupportWorkflow(bootstrap: NativeBootstrap, locale: Locale) {
+/** `identity` names the signed-in user and device; a change discards everything loaded. */
+export function useSupportWorkflow(identity: string, locale: Locale) {
   const copy = copyFor(locale);
-  const identity = `${bootstrap.user.displayName}\u0000${bootstrap.device.name}`;
   const identityRef = useRef(identity);
   const detailsRef = useRef<DetailsForIdentity | null>(null);
   const attemptedIdentityRef = useRef<string | null>(null);
@@ -92,7 +90,7 @@ export function useSupportWorkflow(bootstrap: NativeBootstrap, locale: Locale) {
     try {
       const value = await loadDetails(true);
       if (!value || identityRef.current !== requestedIdentity) return;
-      await writeText(formatSupportDetails(copy, value));
+      await writeClipboardText(formatSupportDetails(copy, value));
       if (identityRef.current === requestedIdentity) {
         setError(undefined);
         setStatus(copy.supportCopied);

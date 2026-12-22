@@ -76,9 +76,10 @@ export function useCatalog(locale: Locale) {
   });
   const { clear, load, setPhase } = loading;
   const filters = useCatalogFilters(loading.apps, locale);
+  const reload = useCallback(() => load(undefined, false), [load]);
   const { hydrateActions, resetActions, ...actions } = useActionWorkflow({
     generation,
-    load,
+    load: reload,
     locale,
     mounted,
     pollTimers,
@@ -94,24 +95,27 @@ export function useCatalog(locale: Locale) {
     },
     [load, setPhase, setView],
   );
-  const control = useMemo(
-    () => ({
-      beginSignIn: () => {
-        cancel();
-        resetActions();
-        setPhase("loading");
-      },
-      cancel,
-      clear: (phase: ClientProblem) => {
-        resetActions();
-        clear(phase);
-      },
+  const control = useMemo(() => {
+    const cancelWork = () => {
+      cancel();
+      resetActions();
+    };
+    const restart = (phase: ClientProblem) => {
+      cancelWork();
+      clear(phase);
+    };
+    return {
+      cancel: cancelWork,
       currentGeneration: () => generation.current,
       load: () => load(),
-      showProblem: (problem: ClientProblem) => setPhase(problem),
-    }),
-    [cancel, clear, generation, load, resetActions, setPhase],
-  );
+      restart,
+    };
+  }, [cancel, clear, generation, load, resetActions]);
+  const { phase } = loading;
+  const recover = useCallback(() => {
+    if (phase === "session-expired") control.restart(phase);
+    else void load(view, true, true);
+  }, [control, load, phase, view]);
   const catalog: Catalog = {
     ...actions,
     ...filters,
@@ -120,8 +124,10 @@ export function useCatalog(locale: Locale) {
     catalogRevision: loading.catalogRevision,
     iconSession: operations.iconSession,
     load,
-    phase: loading.phase,
+    phase,
+    recover,
     selectView,
+    signedIn: loading.signedIn,
     view,
   };
   return { catalog, control };

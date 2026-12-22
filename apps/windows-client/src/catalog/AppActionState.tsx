@@ -1,6 +1,7 @@
 import { type Locale } from "../i18n/copy";
 import { ActionControl } from "./ActionControl";
 import { ActionSummary } from "./ActionSummary";
+import { currentAction } from "./actionState";
 import type { ConfirmationHandler } from "./confirmation";
 import type { AppAction, AvailableApp } from "../native-bridge/types";
 import type { PollingState, ResumeAction } from "./model";
@@ -10,6 +11,7 @@ type AppActionStateProps = {
   action?: AppAction;
   busy: boolean;
   locale: Locale;
+  note?: string;
   onConfirm: ConfirmationHandler;
   polling?: PollingState;
   onResume: ResumeAction;
@@ -22,16 +24,13 @@ export function AppActionState(props: AppActionStateProps) {
     action,
     busy,
     locale,
+    note,
     onConfirm,
     polling,
     onResume,
     writesEnabled,
   } = props;
-  // A finished action no longer applies once the app reappears with another active action.
-  const current =
-    action?.state === "succeeded" && action.id !== application.activeActionId
-      ? undefined
-      : action;
+  const current = currentAction(application, action);
   const state = current?.state ?? application.activeActionState;
   return (
     <>
@@ -39,6 +38,7 @@ export function AppActionState(props: AppActionStateProps) {
         action={current}
         application={application}
         locale={locale}
+        note={note}
         polling={polling}
         state={state}
       />

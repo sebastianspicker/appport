@@ -21,6 +21,18 @@ export function readRegularFile(path, maximumBytes) {
   return { stat, contents: fs.readFileSync(path) };
 }
 
+/**
+ * Reads JSON that a Windows shell redirected into a file: Windows PowerShell 5.1 writes
+ * UTF-16 with a byte order mark, other tools may add one to UTF-8.
+ */
+export function parseJsonBytes(contents) {
+  const encoding =
+    contents[0] === 0xff && contents[1] === 0xfe ? "utf-16le" : "utf-8";
+  return JSON.parse(
+    new TextDecoder(encoding, { fatal: true }).decode(contents),
+  );
+}
+
 export function regularFileDigest(path) {
   try {
     return hash(readRegularFile(path, 1024 * 1024).contents);

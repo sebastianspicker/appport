@@ -7,6 +7,9 @@ use crate::{
 };
 use std::{sync::Arc, time::Duration};
 
+/// Ends a test that hangs. A passing test never waits for it, also on a busy computer.
+pub(super) const HANG_LIMIT: Duration = Duration::from_secs(10);
+
 pub(super) async fn signed_in_state(
     client: Arc<RelutionClient>,
     catalog: Arc<CatalogService>,
@@ -25,7 +28,7 @@ pub(super) async fn cancel_after_admission<T>(
     state: &DesktopService,
     waiter: tokio::task::JoinHandle<T>,
 ) {
-    tokio::time::timeout(Duration::from_secs(1), async {
+    tokio::time::timeout(HANG_LIMIT, async {
         while !state.session_gate.has_admitted_write() {
             tokio::task::yield_now().await;
         }

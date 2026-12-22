@@ -1,6 +1,6 @@
 use super::{
-    catalog, catalog_body_response, client, concurrent_server, device, direct_user_permission, run,
-    snapshot_catalog_response, AuthorizedCatalog, CatalogService, Response,
+    authorize, catalog, catalog_body_response, client, concurrent_server, direct_user_permission,
+    run, snapshot_catalog_response, snapshot_service, AuthorizedCatalog, Response,
 };
 use std::{
     sync::{
@@ -8,12 +8,18 @@ use std::{
         Arc,
     },
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
-fn observe(active: &AtomicUsize, maximum: &AtomicUsize) {
+/// Holds a request until `expected` of them have overlapped once, so that a busy computer cannot
+/// hide the overlap. The pause afterwards lets a request beyond the limit show up.
+fn observe(active: &AtomicUsize, maximum: &AtomicUsize, expected: usize) {
     let current = active.fetch_add(1, Ordering::SeqCst) + 1;
     maximum.fetch_max(current, Ordering::SeqCst);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while maximum.load(Ordering::SeqCst) < expected && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+    }
     thread::sleep(Duration::from_millis(20));
     active.fetch_sub(1, Ordering::SeqCst);
 }
@@ -28,11 +34,6 @@ fn entries(count: usize) -> (Vec<(String, String)>, String) {
         .collect::<Vec<_>>();
     let body = catalog(&borrowed);
     (entries, body)
-}
-
-fn authorize(base: url::Url) -> AuthorizedCatalog {
-    run(CatalogService::new(client(base)).authorized_catalog("token", "user", &device(), "en-US"))
-        .expect("authorized catalog")
 }
 
 fn finish_catalog(
@@ -56,7 +57,7 @@ fn application_permissions_run_with_observed_maximum_concurrency_of_four() {
     let response_body = Arc::clone(&body);
     let response_active = Arc::clone(&active);
     let response_maximum = Arc::clone(&maximum);
-    let (base, requests, handle) = concurrent_server(12, move |request| {
+    let (base, requests, handle) = concurrent_server(13, move |request| {
         if let Some(response) = catalog_body_response(
             request,
             response_body.as_str(),
@@ -66,13 +67,13 @@ fn application_permissions_run_with_observed_maximum_concurrency_of_four() {
             return response;
         }
         assert!(request.contains("/permissions/RELEASE"));
-        observe(&response_active, &response_maximum);
+        observe(&response_active, &response_maximum, 4);
         direct_user_permission()
     });
 
-    let result = authorize(base);
+    let result = authorize(base).expect("authorized catalog");
 
-    finish_catalog(&result, 9, 12, &requests, handle);
+    finish_catalog(&result, 9, 13, &requests, handle);
     assert_eq!(maximum.load(Ordering::SeqCst), 4);
     assert_eq!(active.load(Ordering::SeqCst), 0);
 }
@@ -88,7 +89,7 @@ fn recursive_groups_are_requested_once_and_concurrently_for_shared_app_demand() 
     let response_calls = Arc::clone(&group_calls);
     let response_active = Arc::clone(&active);
     let response_maximum = Arc::clone(&maximum);
-    let (base, requests, handle) = concurrent_server(13, move |request| {
+    let (base, requests, handle) = concurrent_server(14, move |request| {
         if let Some(response) = catalog_body_response(
             request,
             response_body.as_str(),
@@ -100,7 +101,7 @@ fn recursive_groups_are_requested_once_and_concurrently_for_shared_app_demand() 
         if request.contains("/security/groups/") {
             let index = usize::from(request.contains("nested-b"));
             response_calls[index].fetch_add(1, Ordering::SeqCst);
-            observe(&response_active, &response_maximum);
+            observe(&response_active, &response_maximum, 2);
             return Response::json(200, r#"{"results":[{"uuid":"user"}]}"#);
         }
         let app_index = entries
@@ -120,9 +121,9 @@ fn recursive_groups_are_requested_once_and_concurrently_for_shared_app_demand() 
         )
     });
 
-    let result = authorize(base);
+    let result = authorize(base).expect("authorized catalog");
 
-    finish_catalog(&result, 8, 13, &requests, handle);
+    finish_catalog(&result, 8, 14, &requests, handle);
     assert_eq!(group_calls[0].load(Ordering::SeqCst), 1);
     assert_eq!(group_calls[1].load(Ordering::SeqCst), 1);
     assert_eq!(maximum.load(Ordering::SeqCst), 2);
@@ -133,7 +134,7 @@ fn direct_authorization_skips_an_unavailable_recursive_group() {
     let body = catalog(&[("direct", "1")]);
     let group_calls = Arc::new(AtomicUsize::new(0));
     let response_calls = Arc::clone(&group_calls);
-    let (base, requests, handle) = concurrent_server(4, move |request| {
+    let (base, requests, handle) = concurrent_server(5, move |request| {
         if let Some(response) =
             catalog_body_response(request, &body, r#"{"groups":[]}"#, r#"{"results":[]}"#)
         {
@@ -149,9 +150,9 @@ fn direct_authorization_skips_an_unavailable_recursive_group() {
         )
     });
 
-    let result = authorize(base);
+    let result = authorize(base).expect("authorized catalog");
 
-    finish_catalog(&result, 1, 4, &requests, handle);
+    finish_catalog(&result, 1, 5, &requests, handle);
     assert_eq!(group_calls.load(Ordering::SeqCst), 0);
 }
 
@@ -165,7 +166,7 @@ fn action_target_does_not_request_an_unrelated_application_permission() {
         assert!(request.contains("/content/apps/target/permissions/RELEASE"));
         direct_user_permission()
     });
-    let service = super::snapshot_service(base);
+    let service = snapshot_service(base);
 
     let (matched_device, app) =
         run(service.action_target("token", "user", "target", "en-US")).expect("target");

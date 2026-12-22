@@ -1,12 +1,20 @@
-import { useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { CatalogNavigation } from "./CatalogNavigation";
 import { CatalogResults } from "./CatalogResults";
 import { copyFor, type Locale } from "../i18n/copy";
 import { Icon } from "../ui/Icon";
+import { RequestResults } from "./RequestResults";
 import type { ConfirmationHandler } from "./confirmation";
 import type { ActionIntent } from "../native-bridge/types";
 import type { Catalog } from "./model";
 import { CatalogToolbar } from "./CatalogToolbar";
+import { CatalogUnavailable } from "./CatalogUnavailable";
 import {
   CatalogTask,
   SuccessReceipt,
@@ -22,16 +30,26 @@ type CatalogPageProps = {
 };
 
 export function CatalogPage(props: CatalogPageProps) {
-  if (!props.catalog.bootstrap)
+  if (props.catalog.bootstrap) return <CatalogWorkspace {...props} />;
+  const warning = props.sessionWarning && (
+    <SessionWarning message={props.sessionWarning} />
+  );
+  if (props.catalog.signedIn !== false)
     return (
-      <main className="signed-out-shell">
-        {props.sessionControls}
-        {props.sessionWarning && (
-          <SignOutWarning message={props.sessionWarning} />
-        )}
-      </main>
+      <CatalogUnavailable
+        catalog={props.catalog}
+        locale={props.locale}
+        sessionControls={props.sessionControls}
+        supportPanel={props.supportPanel}
+        warning={warning}
+      />
     );
-  return <CatalogWorkspace {...props} />;
+  return (
+    <main className="signed-out-shell">
+      {props.sessionControls}
+      {warning}
+    </main>
+  );
 }
 
 function CatalogWorkspace({
@@ -65,6 +83,7 @@ function CatalogWorkspace({
     });
   };
   const onConfirm: ConfirmationHandler = (request) => {
+    catalog.dismissResults();
     setTask({
       ...request,
       deviceName: catalog.bootstrap?.device.name ?? copy.currentDevice,
@@ -73,6 +92,16 @@ function CatalogWorkspace({
     });
   };
   const completedIntent = completedTaskIntent(task, catalog);
+  const listVisible = !supportOpen && (!task || completedIntent !== undefined);
+  // Keyboard focus is lost when the sign-in or loading page gives way to the workspace.
+  useEffect(() => {
+    if (document.activeElement === document.body) content.current?.focus();
+  }, []);
+  const focused = useRef<Element | null>(null);
+  // It is also lost when an application leaves the list together with the focused control.
+  useLayoutEffect(() => {
+    if (focused.current?.isConnected === false) content.current?.focus();
+  }, [catalog.apps, catalog.phase]);
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
@@ -96,7 +125,7 @@ function CatalogWorkspace({
             aria-current={supportOpen ? "page" : undefined}
             onClick={() => {
               setSupportOpen(true);
-              if (!task?.submitted) setTask(undefined);
+              setTask(undefined);
               focusContent();
             }}
           >
@@ -108,6 +137,8 @@ function CatalogWorkspace({
       <main
         className="content-pane"
         id="main-content"
+        onBlur={() => (focused.current = null)}
+        onFocus={(event) => (focused.current = event.target)}
         ref={content}
         tabIndex={-1}
       >
@@ -115,6 +146,7 @@ function CatalogWorkspace({
           <h1>{supportOpen ? copy.support : copy.software}</h1>
           <p>{supportOpen ? copy.supportSummary : copy.summary}</p>
         </header>
+        {sessionWarning && <SessionWarning message={sessionWarning} />}
         <div className="catalog-taskbar">
           <CatalogNavigation
             bootstrap={catalog.bootstrap}
@@ -122,7 +154,8 @@ function CatalogWorkspace({
             view={supportOpen ? undefined : catalog.view}
             onSelect={(view) => {
               setSupportOpen(false);
-              if (!task?.submitted) setTask(undefined);
+              if (listVisible) catalog.dismissResults();
+              setTask(undefined);
               focusContent();
               if (view !== catalog.view) catalog.selectView(view);
             }}
@@ -133,6 +166,7 @@ function CatalogWorkspace({
             hidden={supportOpen}
             onClick={() => {
               if (!task?.submitted) setTask(undefined);
+              if (listVisible) catalog.dismissResults();
               void catalog.load(catalog.view, true, true);
             }}
           >
@@ -147,6 +181,7 @@ function CatalogWorkspace({
             task={task}
             completedIntent={completedIntent}
             back={back}
+            onReview={() => task && setTask({ ...task, submitted: false })}
             onConfirm={onConfirm}
             onSubmit={() => {
               if (!task || task.submitted) return;
@@ -156,7 +191,6 @@ function CatalogWorkspace({
           />
         </div>
         <div hidden={!supportOpen}>{supportPanel(supportOpen)}</div>
-        {sessionWarning && <SignOutWarning message={sessionWarning} />}
       </main>
     </div>
   );
@@ -187,7 +221,7 @@ function DevicePlate({
   );
 }
 
-function SignOutWarning({ message }: { message: string }) {
+function SessionWarning({ message }: { message: string }) {
   return (
     <p className="sign-out-warning" role="alert">
       <Icon name="warning" size={16} />
@@ -200,7 +234,7 @@ function completedTaskIntent(
   task: CatalogTaskState | undefined,
   catalog: Catalog,
 ) {
-  if (!task?.submitted || task.originatingView !== catalog.view) return;
+  if (!task?.submitted) return;
   const action = catalog.actions.get(task.application.id);
   return action?.state === "succeeded" &&
     (catalog.phase === "ready" || catalog.phase === "empty") &&
@@ -216,6 +250,7 @@ function CatalogBody({
   completedIntent,
   back,
   onConfirm,
+  onReview,
   onSubmit,
 }: {
   catalog: Catalog;
@@ -224,6 +259,7 @@ function CatalogBody({
   completedIntent: ActionIntent | undefined;
   back: () => void;
   onConfirm: ConfirmationHandler;
+  onReview: () => void;
   onSubmit: () => void;
 }) {
   const copy = copyFor(locale);
@@ -241,6 +277,7 @@ function CatalogBody({
           catalog={catalog}
           locale={locale}
           onBack={back}
+          onReview={onReview}
           onSubmit={onSubmit}
         />
       ) : (
@@ -250,9 +287,21 @@ function CatalogBody({
               task={task}
               intent={completedIntent}
               locale={locale}
-              onDismiss={back}
+              onDismiss={() => {
+                catalog.dismissResults();
+                back();
+              }}
             />
           )}
+          <RequestResults
+            // A search or a failed load can hide the card that gives the details.
+            applications={catalog.phase === "ready" ? catalog.rows : []}
+            // The receipt above already names the result of the open task.
+            results={catalog.results.filter(
+              ({ appId }) => !completedIntent || appId !== task?.application.id,
+            )}
+            locale={locale}
+          />
           <CatalogToolbar catalog={catalog} locale={locale} />
           <div className="catalog-columns" aria-hidden="true">
             <span>{copy.application}</span>
@@ -282,7 +331,7 @@ function useScopedTask(catalog: Catalog) {
   if (scope !== currentScope) {
     setScope(currentScope);
     setTask(undefined);
-  } else if (task && !task.submitted && task.originatingView !== catalog.view) {
+  } else if (task && task.originatingView !== catalog.view) {
     setTask(undefined);
   }
   return [task, setTask] as const;

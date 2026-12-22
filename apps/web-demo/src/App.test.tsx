@@ -58,6 +58,22 @@ describe("interactive demo", () => {
     expect(screen.queryByRole("heading", { name: "Drawpad" })).toBeNull();
   });
 
+  it("says nothing is left when no search or filter is set", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    fireEvent.click(screen.getByRole("button", { name: /updates \(2\)/i }));
+    for (const name of ["Canvas Pro", "Reporter"]) {
+      const card = screen
+        .getByRole("heading", { name })
+        .closest("article") as HTMLElement;
+      fireEvent.click(within(card).getByRole("button", { name: "Update" }));
+      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      act(() => vi.advanceTimersByTime(3_000));
+    }
+    expect(screen.getByText("Nothing here right now.")).toBeTruthy();
+    expect(screen.queryByText(/No software matches/i)).toBeNull();
+  });
+
   it("keeps an unknown action locked without a retry control", () => {
     render(<App />);
     const card = screen
@@ -88,6 +104,36 @@ describe("interactive demo", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("progressbar")).toBeNull();
     expect(document.activeElement).toBe(install);
+  });
+
+  it("moves focus to the card when confirming removes the opener", () => {
+    render(<App />);
+    const drawpad = screen
+      .getByRole("heading", { name: "Drawpad" })
+      .closest("article") as HTMLElement;
+    const install = within(drawpad).getByRole("button", { name: "Install" });
+    install.focus();
+    fireEvent.click(install);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(install.isConnected).toBe(false);
+    expect(document.activeElement).toBe(drawpad);
+  });
+
+  it("moves focus to the list when the finished card with the focus leaves it", () => {
+    vi.useFakeTimers();
+    render(<App />);
+    const card = screen
+      .getByRole("heading", { name: "Drawpad" })
+      .closest("article") as HTMLElement;
+    fireEvent.click(within(card).getByRole("button", { name: "Install" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    act(() => {
+      vi.advanceTimersByTime(3_000);
+    });
+    expect(card.isConnected).toBe(false);
+    expect(document.activeElement).toBe(
+      screen.getByRole("region", { name: "Approved software" }),
+    );
   });
 
   it("renders the complete demo chrome in German", () => {

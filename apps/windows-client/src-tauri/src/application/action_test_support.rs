@@ -1,10 +1,11 @@
 //! Synthetic Relution responses and journal sandboxing shared by action and admission tests.
 
-use super::test_support::Response;
+use super::{actions::ActionService, catalog::CatalogService, test_support::Response};
+use crate::{domain::device::DeviceEvidence, infrastructure::relution::RelutionClient};
 use std::{
     ffi::OsString,
     path::PathBuf,
-    sync::Mutex,
+    sync::{Arc, Mutex},
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -32,6 +33,22 @@ pub(crate) fn catalog_response(request: &str, permission: &'static str) -> Optio
         return Some(Response::json(200, permission));
     }
     None
+}
+
+pub(crate) fn service_with_test_evidence(
+    client: Arc<RelutionClient>,
+) -> (ActionService, Arc<CatalogService>) {
+    let catalog = Arc::new(CatalogService::with_test_device_evidence(
+        Arc::clone(&client),
+        DeviceEvidence {
+            version: 1,
+            ent_dmid: Some("device-evidence".into()),
+            smbios_uuid: None,
+            bios_serial: None,
+            hostname: "Device".into(),
+        },
+    ));
+    (ActionService::new(client, Arc::clone(&catalog)), catalog)
 }
 
 static JOURNAL_ENVIRONMENT: Mutex<()> = Mutex::new(());

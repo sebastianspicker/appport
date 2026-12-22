@@ -1,4 +1,11 @@
-use crate::qualification::CheckStatus;
+use crate::{
+    error::Error,
+    infrastructure::{
+        relution::{RelutionClient, RelutionConfig},
+        windows::proxy,
+    },
+    qualification::CheckStatus,
+};
 use serde::Serialize;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -52,12 +59,16 @@ pub fn run() -> SelfCheckReport {
                 "notification_registry",
                 crate::infrastructure::windows::notifications::qualification_notification_self_check().map_err(|_| ()),
             ),
-            check("graceful_native_startup", Ok(())),
         ]);
+        // Each of these removes what it created, so a failure can mean leftovers.
         cleanup_complete = checks
             .iter()
             .skip(1)
             .all(|item| item.status == CheckStatus::Passed);
+        checks.push(check(
+            "client_configuration",
+            embedded_client().map_err(|_| ()),
+        ));
     }
     let qualified = qualification_build
         && cleanup_complete
@@ -76,6 +87,14 @@ pub fn run() -> SelfCheckReport {
         cleanup_complete,
         checks,
     }
+}
+
+/// Builds the production client from the embedded configuration, as every start does. It does
+/// not start the user interface.
+fn embedded_client() -> Result<(), Error> {
+    RelutionConfig::embedded()
+        .and_then(|config| RelutionClient::new(config, proxy::from_settings()))
+        .map(|_| ())
 }
 
 fn check(name: &'static str, result: Result<(), ()>) -> SelfCheck {

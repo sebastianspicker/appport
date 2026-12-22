@@ -2,11 +2,12 @@
 mod build_config;
 
 use build_config::{
-    parse_exact_bool, validate_origin, validate_profile, validate_uuid, BASE, DIAGNOSTICS,
-    DISPOSABLE_APPROVED, NATIVE_APP, ORGANIZATION, PROFILE, TENANT_APPROVED, TENANT_CLASS, WRITES,
+    parse_exact_bool, validate_checkout, validate_origin, validate_profile, validate_uuid, BASE,
+    DIAGNOSTICS, DISPOSABLE_APPROVED, NATIVE_APP, ORGANIZATION, PROFILE, TENANT_APPROVED,
+    TENANT_CLASS, WRITES,
 };
 use sha2::{Digest, Sha256};
-use std::env;
+use std::{env, process::Command};
 
 const SOURCE_VERIFICATION: &str = "APPPORT_SOURCE_VERIFICATION";
 const SOURCE_REVISION: &str = "APPPORT_SOURCE_REVISION";
@@ -35,7 +36,8 @@ struct BuildInputs {
 }
 
 struct BuildConfiguration {
-    source_verification: bool,
+    /// A release build of a named commit. Only such a build can qualify.
+    candidate: bool,
     diagnostics: bool,
     base: String,
     organization: String,
@@ -107,7 +109,7 @@ fn validate_build_inputs(inputs: BuildInputs) -> BuildConfiguration {
     let profile = validate_qualification_profile(&qualification, &inputs);
 
     BuildConfiguration {
-        source_verification: inputs.source_verification,
+        candidate: inputs.release && !inputs.source_verification,
         diagnostics: security.diagnostics,
         base: tenant.base,
         organization: tenant.organization,
@@ -179,12 +181,16 @@ fn load_qualification_build(inputs: &BuildInputs) -> QualificationBuild {
         inputs.source_verification,
     );
     let writes = source_or_empty_value(inputs.writes.clone(), "false", inputs.source_verification);
-    let source_revision = source_or_empty_value(
-        inputs.source_revision.clone(),
-        "source-verification",
-        inputs.source_verification,
-    );
+    // A source verification never names a commit, even when the environment does.
+    let source_revision = if inputs.source_verification {
+        "source-verification".to_owned()
+    } else {
+        inputs.source_revision.clone().unwrap_or_default()
+    };
     validate_source_revision(&source_revision, inputs.source_verification);
+    if inputs.release && !inputs.source_verification {
+        validate_candidate_checkout(&source_revision);
+    }
     QualificationBuild {
         profile,
         writes,
@@ -230,6 +236,28 @@ fn validate_source_revision(source_revision: &str, source_verification: bool) {
     }
 }
 
+fn validate_candidate_checkout(source_revision: &str) {
+    // This path never exists, so Cargo runs the check again for every candidate build.
+    println!("cargo:rerun-if-changed=always-check-the-candidate-checkout");
+    validate_checkout(
+        source_revision,
+        &git(&["rev-parse", "HEAD"]),
+        &git(&["status", "--porcelain"]),
+    )
+    .unwrap_or_else(|error| panic!("{SOURCE_REVISION} {error}"));
+}
+
+fn git(arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .args(arguments)
+        .output()
+        .unwrap_or_else(|error| panic!("git is required for a candidate build: {error}"));
+    if !output.status.success() {
+        panic!("git {} failed for a candidate build", arguments.join(" "));
+    }
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
 fn emit_build_configuration(configuration: &BuildConfiguration) {
     println!("cargo:rustc-env={BASE}={}", configuration.base);
     println!(
@@ -256,11 +284,7 @@ fn emit_build_configuration(configuration: &BuildConfiguration) {
     );
     println!(
         "cargo:rustc-env=APPPORT_QUALIFICATION_BUILD={}",
-        if configuration.source_verification {
-            "false"
-        } else {
-            "true"
-        }
+        configuration.candidate
     );
 }
 

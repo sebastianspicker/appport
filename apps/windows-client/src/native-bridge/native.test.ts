@@ -85,12 +85,9 @@ describe("native command boundary", () => {
     );
   });
 
-  it("binds icons to the displayed catalog revision", async () => {
-    await native.icon("firefox", "opaque-revision");
-    expect(invoke).toHaveBeenCalledWith("load_app_icon", {
-      appId: "firefox",
-      catalogRevision: "opaque-revision",
-    });
+  it("requests an icon by application only", async () => {
+    await native.icon("firefox");
+    expect(invoke).toHaveBeenCalledWith("load_app_icon", { appId: "firefox" });
   });
 
   it("shares the native enum contract", () => {
@@ -103,6 +100,7 @@ describe("native command boundary", () => {
       "SESSION_EXPIRED",
       "AUTHORIZATION_DENIED",
       "DEVICE_MATCH_FAILED",
+      "TOKEN_TOO_LONG",
       "SERVER",
       "SUPPORT",
       "UNKNOWN",

@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://appport.invalid/schemas/qualification-plan-v1.json",
   "title": "Appport alpha.4 write qualification plan",
+  "description": "The install, update and unauthorized applications must be three different applications. This schema cannot express that rule; the qualification utility checks it.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,10 +16,15 @@
   "properties": {
     "schemaVersion": { "const": 1 },
     "disposableDeviceUuid": { "$ref": "#/$defs/uuid" },
-    "cleanupOwner": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "cleanupOwner": {
+      "type": "string",
+      "pattern": "\\S",
+      "maxLength": 200
+    },
     "install": { "$ref": "#/$defs/actionFixture" },
     "update": { "$ref": "#/$defs/actionFixture" },
     "unauthorized": {
+      "description": "An application with this released version that exists in the tenant catalog and that user B may not install. Its version UUID also serves as the substituted version.",
       "type": "object",
       "additionalProperties": false,
       "required": ["applicationUuid", "versionUuid"],
@@ -31,7 +37,8 @@
   "$defs": {
     "uuid": {
       "type": "string",
-      "pattern": "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+      "description": "A canonical UUID that is not nil and not one repeated digit.",
+      "pattern": "^(?!([0-9A-Fa-f])(?:\\1|-)*$)[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
     },
     "actionFixture": {
       "type": "object",
@@ -40,7 +47,7 @@
       "properties": {
         "applicationUuid": { "$ref": "#/$defs/uuid" },
         "versionUuid": { "$ref": "#/$defs/uuid" },
-        "expectedVersion": { "type": "string", "minLength": 1 }
+        "expectedVersion": { "type": "string", "pattern": "\\S" }
       }
     }
   }

@@ -25,9 +25,10 @@ beforeEach(() => resetNativeMockDefaults(vi.mocked(native)));
 
 describe("session feedback", () => {
   it("announces a pending sign-in, prevents resubmission, and shows rejection without retaining the token", async () => {
-    vi.mocked(native.loadCatalog).mockRejectedValue(
-      new Error("session_expired"),
-    );
+    vi.mocked(native.loadCatalog).mockRejectedValue({
+      code: "SESSION_EXPIRED",
+      message: "session-expired: no stored session",
+    });
     const connection = deferred<{ backgroundCheckRegistered: boolean }>();
     vi.mocked(native.connect).mockReturnValue(connection.promise);
     render(<App />);
@@ -46,6 +47,10 @@ describe("session feedback", () => {
       connection.reject({ code: "OFFLINE", message: "offline" });
     });
     expect(screen.getByRole("alert").textContent).toContain("You are offline");
+    expect(document.activeElement).toBe(username);
+    expect(username.getAttribute("aria-describedby")).toBe(
+      screen.getByRole("alert").id,
+    );
     expect(
       (screen.getByRole("button", { name: "Sign in" }) as HTMLButtonElement)
         .disabled,

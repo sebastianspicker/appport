@@ -1,6 +1,12 @@
 import { resolve } from "node:path";
 
-import { hash, readJson, readRegularFile, regularFileDigest } from "./io.mjs";
+import {
+  hash,
+  parseJsonBytes,
+  readJson,
+  readRegularFile,
+  regularFileDigest,
+} from "./io.mjs";
 
 const repositoryRoot = resolve(import.meta.dirname, "../..");
 const wixVersion = readJson(
@@ -37,7 +43,7 @@ const windowsChecks = [
   "journal_acl",
   "protocol_and_scheduled_task",
   "notification_registry",
-  "graceful_native_startup",
+  "client_configuration",
 ];
 
 export function inspectReport(
@@ -50,7 +56,7 @@ export function inspectReport(
   if (!path) return notRun(`${kind} report not supplied`);
   try {
     const { contents } = readRegularFile(path, 1024 * 1024);
-    const report = JSON.parse(contents.toString("utf8"));
+    const report = parseJsonBytes(contents);
     return inspectParsedReport(
       path,
       contents,
@@ -73,7 +79,7 @@ export function inspectCleanupReport(
   if (!path) return notRun("cleanup report not supplied");
   try {
     const { contents } = readRegularFile(path, 1024 * 1024);
-    const report = JSON.parse(contents.toString("utf8"));
+    const report = parseJsonBytes(contents);
     return cleanupReportResult({
       contents,
       report,
@@ -163,12 +169,15 @@ function windowsRuntimeFailure(report, expectedBinding) {
 function installedIdentityFailure(report, expectedBinding) {
   if (
     isSha256(report.installedExecutableSha256) &&
+    // The scanned client must be the file that the MSI really installed.
+    report.installedExecutableSha256 ===
+      expectedBinding?.clientExecutableSha256 &&
     report.installedProductVersion === wixVersion &&
     bindingMatches(report, expectedBinding)
   ) {
     return null;
   }
-  return "installed executable identity did not match the MSI product";
+  return "installed executable did not match the client executable or the MSI product";
 }
 
 function liveQualificationFailure(report, expectedProfile, expectedBinding) {

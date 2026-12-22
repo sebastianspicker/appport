@@ -69,7 +69,7 @@ impl QualificationPlan {
         if self.cleanup_owner.trim().is_empty() {
             return Err("qualification plan ownership and expected versions are required".into());
         }
-        if self.cleanup_owner.len() > 200 {
+        if self.cleanup_owner.chars().count() > 200 {
             return Err("qualification plan ownership and expected versions are required".into());
         }
         self.validate_expected_version(&self.install.expected_version)?;

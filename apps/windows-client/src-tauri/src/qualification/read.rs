@@ -42,7 +42,8 @@ pub(super) async fn run_read_checks(
         checks,
     )
     .await;
-    let user_a_uuid = verify_user_a_isolation(client, catalog, credentials, checks).await;
+    let user_a_uuid =
+        verify_user_a_isolation(client, catalog, credentials, &user_b.user_uuid, checks).await;
     let all_passed = checks[first_check..]
         .iter()
         .all(|check| check.status == CheckStatus::Passed);
@@ -227,6 +228,7 @@ async fn verify_user_a_isolation(
     client: &RelutionClient,
     catalog: &CatalogService,
     credentials: &QualificationCredentials,
+    user_b_uuid: &str,
     checks: &mut Vec<QualificationCheck>,
 ) -> Option<String> {
     let user_a = match client
@@ -242,6 +244,13 @@ async fn verify_user_a_isolation(
             return None;
         }
     };
+    if same_uuid(&user_a.user_uuid, user_b_uuid) {
+        checks.push(failed(
+            "user_a_unassigned_isolation",
+            "user A and user B resolved to the same Relution user",
+        ));
+        return None;
+    }
     let result = catalog
         .current_device_uncached(&credentials.user_a_token, &user_a.user_uuid)
         .await;

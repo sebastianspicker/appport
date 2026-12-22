@@ -317,7 +317,8 @@ pub fn request_intent(app: &AvailableApp) -> Result<Intent, Error> {
             "application is already current or update is not approved",
         ));
     }
-    Ok(if app.installed_version_id.is_some() {
+    // Inventory may know the installed version by its label only.
+    Ok(if app.install_state == AppInstallState::UpdateAvailable {
         Intent::Update
     } else {
         Intent::Install
@@ -384,18 +385,20 @@ pub fn correlation_candidates(
 ) -> Vec<RemoteAction> {
     actions
         .into_iter()
-        .filter(|candidate| {
-            // The pre-submission baseline excludes older actions. Relution's creationDate is
-            // not compared with the local clock: the clocks and possibly the units differ.
-            !baseline.contains(candidate.id.as_str())
-                && action_details_match(
-                    candidate.details.as_ref(),
-                    &action.app_id,
-                    &action.version_id,
-                    action.package_id.as_deref(),
-                )
-        })
+        .filter(|candidate| is_new_match(candidate, baseline, action))
         .collect()
+}
+
+/// The pre-submission baseline excludes older actions. Relution's creationDate is not compared
+/// with the local clock: the clocks and possibly the units differ.
+fn is_new_match(candidate: &RemoteAction, baseline: &HashSet<&str>, action: &Action) -> bool {
+    !baseline.contains(candidate.id.as_str())
+        && action_details_match(
+            candidate.details.as_ref(),
+            &action.app_id,
+            &action.version_id,
+            action.package_id.as_deref(),
+        )
 }
 pub fn remote_action_blocks_request(state: State) -> bool {
     matches!(
@@ -403,22 +406,61 @@ pub fn remote_action_blocks_request(state: State) -> bool {
         State::Queued | State::Sent | State::Deferred | State::Verifying | State::Unknown
     )
 }
-/// Whether a matching or correlated remote action would block a new request for this target.
+/// Whether a matching remote action would block a new request for this target.
 pub fn remote_actions_block(
     actions: &[RemoteAction],
     app_id: &str,
     version_id: &str,
     package_id: Option<&str>,
-    correlation: Option<&str>,
 ) -> bool {
     actions.iter().any(|action| {
         let state = remote_state(&action.state);
-        // An uncorrelated EXECUTED action may be history (installed, then uninstalled locally).
-        (correlation == Some(action.id.as_str()) && remote_action_blocks_request(state))
-            || (state != State::Verifying
-                && remote_action_blocks_request(state)
-                && action_details_match(action.details.as_ref(), app_id, version_id, package_id))
+        // An EXECUTED action may be history (installed, then uninstalled locally).
+        state != State::Verifying
+            && remote_action_blocks_request(state)
+            && action_details_match(action.details.as_ref(), app_id, version_id, package_id)
     })
+}
+
+/// What Relution's actions say about the request behind an `unknown` action.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum RequestTrace {
+    /// Nothing that would block a new request.
+    None,
+    /// The request, or a new one for the same target, was carried out, although inventory
+    /// does not show the version.
+    Executed,
+    /// The request, or another one for the same target, may still be carried out.
+    Active,
+}
+
+pub fn request_trace(action: &Action, remote_actions: &[RemoteAction]) -> RequestTrace {
+    if remote_actions_block(
+        remote_actions,
+        &action.app_id,
+        &action.version_id,
+        action.package_id.as_deref(),
+    ) {
+        return RequestTrace::Active;
+    }
+    let earlier = baseline(action);
+    let own_states = remote_actions
+        .iter()
+        .filter(|candidate| {
+            // Any other new action for the target may have carried out the same deployment.
+            action.correlation.as_deref() == Some(candidate.id.as_str())
+                || is_new_match(candidate, &earlier, action)
+        })
+        .map(|candidate| remote_state(&candidate.state))
+        .filter(|state| remote_action_blocks_request(*state))
+        .collect::<Vec<_>>();
+    if own_states.iter().any(|state| *state != State::Verifying) {
+        RequestTrace::Active
+    } else if own_states.is_empty() {
+        RequestTrace::None
+    } else {
+        RequestTrace::Executed
+    }
 }
 pub fn unknown_release_due(action: &Action, now: i64) -> bool {
     action.state == State::Unknown && action.updated_at + UNKNOWN_RELEASE_AFTER_SECONDS <= now

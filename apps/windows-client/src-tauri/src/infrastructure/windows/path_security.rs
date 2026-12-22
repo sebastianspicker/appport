@@ -26,17 +26,16 @@ pub(crate) fn secure_current_user(path: &Path) -> Result<(), Error> {
     use windows::{
         core::{PCWSTR, PWSTR},
         Win32::{
-            Foundation::{ERROR_SUCCESS, HANDLE},
+            Foundation::ERROR_SUCCESS,
             Security::{
                 Authorization::{
                     SetEntriesInAclW, SetNamedSecurityInfoW, EXPLICIT_ACCESS_W, SET_ACCESS,
                     SE_FILE_OBJECT, TRUSTEE_IS_SID, TRUSTEE_IS_USER, TRUSTEE_W,
                 },
                 DACL_SECURITY_INFORMATION, NO_INHERITANCE, PROTECTED_DACL_SECURITY_INFORMATION,
-                SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_QUERY, TOKEN_USER,
+                SUB_CONTAINERS_AND_OBJECTS_INHERIT, TOKEN_USER,
             },
             Storage::FileSystem::FILE_ALL_ACCESS,
-            System::Threading::{GetCurrentProcess, OpenProcessToken},
         },
     };
 
@@ -46,12 +45,7 @@ pub(crate) fn secure_current_user(path: &Path) -> Result<(), Error> {
         .encode_wide()
         .chain(Some(0))
         .collect::<Vec<_>>();
-    let mut token = HANDLE::default();
-    // SAFETY: token is an out-parameter for the current process pseudo-handle.
-    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }
-        .map_err(|_| Error::unknown("current-user security identity is unavailable"))?;
-    let token = TokenHandle(token);
-    let sid_buffer = token_user(&token)?;
+    let sid_buffer = current_token_user()?;
     // SAFETY: GetTokenInformation populated a TOKEN_USER at the start of this
     // aligned buffer and its SID remains valid until SetNamedSecurityInfoW returns.
     let sid = unsafe { (*(sid_buffer.as_ptr().cast::<TOKEN_USER>())).User.Sid };
@@ -96,9 +90,42 @@ pub(crate) fn secure_current_user(path: &Path) -> Result<(), Error> {
         .ok_or_else(|| Error::unknown("protected path ACL could not be applied"))
 }
 
+/// The SID of the signed-in Windows user, in its `S-1-…` text form.
 #[cfg(windows)]
-fn token_user(token: &TokenHandle) -> Result<Vec<usize>, Error> {
-    use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_USER};
+pub(crate) fn current_user_sid() -> Result<String, Error> {
+    use windows::{
+        core::PWSTR,
+        Win32::{
+            Foundation::{LocalFree, HLOCAL},
+            Security::{Authorization::ConvertSidToStringSidW, TOKEN_USER},
+        },
+    };
+    let unavailable = || Error::unknown("current-user security identity is unavailable");
+    let buffer = current_token_user()?;
+    // SAFETY: the buffer starts with a TOKEN_USER whose SID stays valid as long as the buffer.
+    let sid = unsafe { (*(buffer.as_ptr().cast::<TOKEN_USER>())).User.Sid };
+    let mut text = PWSTR::null();
+    // SAFETY: the SID is live and text is an out-parameter for a string that LocalFree releases.
+    unsafe { ConvertSidToStringSidW(sid, &mut text) }.map_err(|_| unavailable())?;
+    // SAFETY: the call above returned a null-terminated string. It is copied before its release.
+    let sid = unsafe { text.to_string() };
+    unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
+    sid.map_err(|_| unavailable())
+}
+
+/// A `TOKEN_USER` of the current process, in a buffer aligned for it.
+#[cfg(windows)]
+fn current_token_user() -> Result<Vec<usize>, Error> {
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER},
+        System::Threading::{GetCurrentProcess, OpenProcessToken},
+    };
+    let mut token = HANDLE::default();
+    // SAFETY: token is an out-parameter for the current process pseudo-handle.
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token) }
+        .map_err(|_| Error::unknown("current-user security identity is unavailable"))?;
+    let token = TokenHandle(token);
     let mut required = 0;
     // SAFETY: the first call intentionally supplies no buffer and returns its size.
     let _ = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut required) };

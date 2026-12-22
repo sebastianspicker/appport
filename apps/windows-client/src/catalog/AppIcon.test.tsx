@@ -68,7 +68,7 @@ describe("AppIcon", () => {
     expect(observeOptions).toHaveBeenCalledWith({ rootMargin: "200px" });
     visible(target);
     await waitFor(() => expect(target.className).toBe("app-icon"));
-    expect(native.icon).toHaveBeenCalledWith("firefox", "icons-1");
+    expect(native.icon).toHaveBeenCalledWith("firefox");
     visible(target, false);
     expect(target.getAttribute("style")).toBe("");
     expect(target.textContent).toBe("F");

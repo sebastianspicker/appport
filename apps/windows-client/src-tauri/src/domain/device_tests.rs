@@ -105,12 +105,19 @@ fn serial_match_requires_matching_hostname() {
 }
 
 #[test]
-fn identifier_and_serial_paths_on_two_devices_are_ambiguous() {
+fn one_identifier_match_wins_over_an_old_record_with_the_same_serial_and_name() {
     let mut both = evidence();
     both.ent_dmid = Some("ID-1".into());
     both.bios_serial = Some("SN-1".into());
-    let devices = [with_id("a", "ID-1"), with_serial("b", "HOST-1", "SN-1")];
-    assert_eq!(matched(&both, &devices), None);
+    let old = with_serial("old", "HOST-1", "SN-1");
+    let devices = [old.clone(), with_id("new", "ID-1")];
+    assert_eq!(matched(&both, &devices), Some("new".into()));
+    // Two records with the identifier stay ambiguous, and so do two old ones without it.
+    let twice = [with_id("a", "ID-1"), with_id("b", "ID-1"), old.clone()];
+    assert_eq!(matched(&both, &twice), None);
+    let two_old = [old.clone(), with_serial("older", "HOST-1", "SN-1")];
+    assert_eq!(matched(&both, &two_old), None);
+    assert_eq!(matched(&both, &[old]), Some("old".into()));
 }
 
 #[test]
@@ -170,4 +177,26 @@ fn evidence_serializes_camel_case_and_omits_missing_identifiers() {
         serde_json::to_value(evidence()).unwrap(),
         serde_json::json!({"version": 1, "hostname": "HOST-1"})
     );
+}
+
+#[test]
+fn placeholder_serials_identify_no_device() {
+    let mut local = evidence();
+    local.bios_serial = Some("PF-1234".into());
+    let devices = [with_serial("a", "HOST-1", "pf-1234")];
+    assert_eq!(matched(&local, &devices), Some("a".into()));
+
+    for placeholder in [
+        "To Be Filled By O.E.M.",
+        " Default string ",
+        "System Serial Number",
+        "None",
+        "0",
+        "00000000",
+        "xxxxxxx",
+    ] {
+        local.bios_serial = Some(placeholder.into());
+        let devices = [with_serial("a", "HOST-1", placeholder)];
+        assert_eq!(matched(&local, &devices), None, "{placeholder}");
+    }
 }

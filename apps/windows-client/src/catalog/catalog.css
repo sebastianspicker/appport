@@ -184,10 +184,6 @@
   border-bottom: var(--stroke) solid var(--rule);
 }
 
-.card:focus {
-  outline: none;
-}
-
 .card.selected,
 .card:has(> .app-details:not([hidden])) {
   padding-bottom: 0;

@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import type {
   AppAction,
   CatalogSnapshot,
@@ -9,6 +10,9 @@ import type {
   SupportDetails,
 } from "./types";
 
+export const writeClipboardText = (text: string): Promise<void> =>
+  writeText(text);
+
 export const native = {
   initialView: () => invoke<"apps" | "updates">("initial_view"),
   connect: (request: ConnectRequest) =>
@@ -17,11 +21,7 @@ export const native = {
     invoke<CatalogSnapshot>("load_catalog", { request }),
   act: (appId: string) => invoke<AppAction>("request_action", { appId }),
   action: (actionId: string) => invoke<AppAction>("get_action", { actionId }),
-  icon: (appId: string, catalogRevision?: string) =>
-    invoke<string | null>("load_app_icon", {
-      appId,
-      ...(catalogRevision === undefined ? {} : { catalogRevision }),
-    }),
+  icon: (appId: string) => invoke<string | null>("load_app_icon", { appId }),
   signOut: () => invoke<SignOutOutcome>("sign_out"),
   supportDetails: () => invoke<SupportDetails>("support_details"),
   generateSupportBundle: (confirmedSupportIdentifiers: true) =>

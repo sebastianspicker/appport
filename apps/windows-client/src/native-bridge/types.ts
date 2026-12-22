@@ -50,17 +50,18 @@ export interface SupportDetails {
   appVersion: string;
   sourceRevision: string;
   username: string;
-  deviceName: string;
-  deviceStatus: string;
+  /** Null, like the counts, when the catalog could not be loaded. */
+  deviceName: string | null;
+  deviceStatus: string | null;
   windowsDisplay: string;
   manufacturer: string | null;
   model: string | null;
   smbiosSerial: string | null;
   matchedRelutionLastIp: string | null;
   matchedRelutionLastConnectionAt: string | null;
-  assignedEligibleCount: number;
-  availableCount: number;
-  updateCount: number;
+  assignedEligibleCount: number | null;
+  availableCount: number | null;
+  updateCount: number | null;
 }
 
 export interface SupportBundleResult {
@@ -105,6 +106,7 @@ export type ClientProblem =
   | "session-expired"
   | "authorization-denied"
   | "device-match-failed"
+  | "token-too-long"
   | "server"
   | "unknown";
 
@@ -113,6 +115,7 @@ export type NativeErrorCode =
   | "SESSION_EXPIRED"
   | "AUTHORIZATION_DENIED"
   | "DEVICE_MATCH_FAILED"
+  | "TOKEN_TOO_LONG"
   | "SERVER"
   | "SUPPORT"
   | "UNKNOWN";

@@ -2,12 +2,15 @@
 
 use std::{
     fs,
-    path::PathBuf,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::{Mutex, PoisonError},
     time::{SystemTime, UNIX_EPOCH},
 };
 
 mod relution_diagnostics;
 
+pub(crate) use relution_diagnostics::{api_path_only, LoggedBody};
 pub use relution_diagnostics::{
     relution_diagnostics_enabled, write_relution_icon_response, write_relution_response,
     MAX_RELUTION_DIAGNOSTIC_BODY_BYTES,
@@ -15,28 +18,50 @@ pub use relution_diagnostics::{
 
 const MAX_FILE_BYTES: u64 = 256 * 1024;
 
+static CLIENT_LOG_LOCK: Mutex<()> = Mutex::new(());
+
 pub fn write(event: impl std::fmt::Display) {
-    let text = sanitize(&event.to_string());
-    let Some(path) = log_path() else {
-        return;
-    };
-    if fs::metadata(&path)
-        .map(|metadata| metadata.len() > MAX_FILE_BYTES)
-        .unwrap_or(false)
-    {
-        let rotated = path.with_extension("log.1");
-        let _ = fs::remove_file(&rotated);
-        let _ = fs::rename(&path, rotated);
+    let line = format!("{} {}\n", unix_seconds(), sanitize(&event.to_string()));
+    if let Some(path) = log_path() {
+        if path.parent().is_some_and(prepare_log_directory) {
+            append_line(&path, &line);
+        }
     }
-    let Some(parent) = path.parent() else {
-        return;
-    };
-    if !prepare_log_directory(parent) {
+}
+
+/// Appends one line with one write call. The lock keeps threads of this process from mixing
+/// lines or rotating twice. The file stays within the size that a support bundle includes.
+fn append_line(path: &Path, line: &str) {
+    let _guard = CLIENT_LOG_LOCK
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner);
+    if !is_regular_file_or_absent(path) {
         return;
     }
-    use std::io::Write;
+    let is_full = fs::metadata(path)
+        .is_ok_and(|metadata| metadata.len().saturating_add(line.len() as u64) > MAX_FILE_BYTES);
+    if is_full {
+        let _ = fs::rename(path, path.with_extension("log.1"));
+    }
     if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = writeln!(file, "{} {text}", unix_seconds());
+        let _ = file.write_all(line.as_bytes());
+    }
+}
+
+/// A link in place of the log would send its lines to another file.
+fn is_regular_file_or_absent(path: &Path) -> bool {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => {
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return false;
+                }
+            }
+            metadata.file_type().is_file()
+        }
+        Err(error) => error.kind() == std::io::ErrorKind::NotFound,
     }
 }
 
@@ -97,9 +122,8 @@ fn prepare_windows_log_directory(path: &std::path::Path) -> bool {
 fn prepare_log_component(path: &std::path::Path) -> bool {
     use std::os::windows::fs::MetadataExt;
 
-    if !path.exists() && fs::create_dir(path).is_err() {
-        return false;
-    }
+    // Another thread or process may create it first; the checks below judge what is there.
+    let _ = fs::create_dir(path);
     let Ok(metadata) = fs::symlink_metadata(path) else {
         return false;
     };
@@ -112,29 +136,61 @@ fn prepare_log_component(path: &std::path::Path) -> bool {
 pub fn sanitize(value: &str) -> String {
     let clipped: String = value
         .chars()
-        .filter(|character| !character.is_control() || *character == ' ')
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
         .take(512)
         .collect();
-    redact_value(&redact_value(&clipped, "Bearer "), "access_token=")
+    let without_bearer = redact_after(&clipped, "bearer", bearer_value);
+    redact_after(&without_bearer, "token", assigned_value)
 }
 
-fn redact_value(value: &str, marker: &str) -> String {
+/// Replaces each value that follows `marker`, in any letter case, up to the next delimiter.
+/// `value_offset` finds the value in the text after the marker.
+fn redact_after(value: &str, marker: &str, value_offset: fn(&str) -> Option<usize>) -> String {
+    let lower = value.to_ascii_lowercase();
     let mut output = String::new();
-    let mut remaining = value;
-    while let Some(index) = remaining.find(marker) {
-        output.push_str(&remaining[..index + marker.len()]);
+    let mut copied = 0;
+    let mut searched = 0;
+    while let Some(found) = lower[searched..].find(marker) {
+        searched += found + marker.len();
+        let Some(offset) = value_offset(&value[searched..]) else {
+            continue;
+        };
+        let start = searched + offset;
+        let length = value[start..]
+            .find(|character: char| character.is_whitespace() || "&,;'\"}]".contains(character))
+            .unwrap_or(value.len() - start);
+        output.push_str(&value[copied..start]);
         output.push_str("[redacted]");
-        let secret = &remaining[index + marker.len()..];
-        let mut end = secret
-            .find(|character: char| character.is_whitespace() || "&,'\"".contains(character))
-            .unwrap_or(secret.len());
-        if marker == "Bearer " {
-            if let Some(next_marker) = secret.find("access_token=") {
-                end = end.min(next_marker);
-            }
-        }
-        remaining = &secret[end..];
+        copied = start + length;
+        searched = copied;
     }
-    output.push_str(remaining);
+    output.push_str(&value[copied..]);
     output
 }
+
+fn is_separator(character: char) -> bool {
+    character.is_whitespace() || ":='\"".contains(character)
+}
+
+/// `Bearer abc`, `bearer: abc`
+fn bearer_value(after: &str) -> Option<usize> {
+    after
+        .find(|character| !is_separator(character))
+        .filter(|&offset| offset > 0)
+}
+
+/// `access_token=abc`, `"token": "abc"`, but not the word in "token lacks access"
+fn assigned_value(after: &str) -> Option<usize> {
+    let offset = after.find(|character| !is_separator(character))?;
+    after[..offset].contains([':', '=']).then_some(offset)
+}
+
+#[cfg(test)]
+#[path = "client_log_tests.rs"]
+mod tests;

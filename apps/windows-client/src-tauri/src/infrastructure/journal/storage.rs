@@ -89,6 +89,23 @@ pub(super) fn transition_in(
     })
 }
 
+/// A saved time this far ahead of the clock is taken for wrong.
+const MAX_CLOCK_LEAD_SECONDS: i64 = 24 * 60 * 60;
+
+pub(super) fn limit_timestamps_in(
+    connection: &Connection,
+    id: &str,
+    timestamp: i64,
+) -> Result<(), Error> {
+    connection
+        .execute(
+            "UPDATE actions SET created_at=MIN(created_at,?2), updated_at=MIN(updated_at,?2) WHERE id=?1 AND MAX(created_at,updated_at)>?3",
+            params![id, timestamp, timestamp + MAX_CLOCK_LEAD_SECONDS],
+        )
+        .map(|_| ())
+        .map_err(|_| Error::unknown("action journal could not be updated"))
+}
+
 pub(super) fn action_in(connection: &Connection, id: &str) -> Result<Option<Action>, Error> {
     connection
         .query_row(

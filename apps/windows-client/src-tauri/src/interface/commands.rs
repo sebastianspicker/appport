@@ -53,7 +53,8 @@ fn native_error(error: Error) -> NativeError {
         ErrorKind::SessionExpired => "SESSION_EXPIRED",
         ErrorKind::Authorization => "AUTHORIZATION_DENIED",
         ErrorKind::DeviceMatchFailed => "DEVICE_MATCH_FAILED",
-        ErrorKind::Server => "SERVER",
+        ErrorKind::TokenTooLong => "TOKEN_TOO_LONG",
+        ErrorKind::NotFound | ErrorKind::Server => "SERVER",
         ErrorKind::Support => "SUPPORT",
         ErrorKind::Configuration | ErrorKind::Unknown => "UNKNOWN",
     };
@@ -179,13 +180,9 @@ pub(crate) async fn get_action(
 #[tauri::command]
 pub(crate) async fn load_app_icon(
     app_id: String,
-    catalog_revision: Option<String>,
     state: tauri::State<'_, Arc<DesktopService>>,
 ) -> Result<Option<String>, NativeError> {
-    state
-        .load_app_icon(app_id, catalog_revision)
-        .await
-        .map_err(native_error)
+    state.load_app_icon(app_id).await.map_err(native_error)
 }
 
 #[tauri::command]

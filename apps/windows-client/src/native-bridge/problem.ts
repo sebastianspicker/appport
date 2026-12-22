@@ -5,6 +5,7 @@ const problemsByCode = {
   SESSION_EXPIRED: "session-expired",
   AUTHORIZATION_DENIED: "authorization-denied",
   DEVICE_MATCH_FAILED: "device-match-failed",
+  TOKEN_TOO_LONG: "token-too-long",
   SERVER: "server",
 } as const satisfies Partial<Record<NativeError["code"], ClientProblem>>;
 

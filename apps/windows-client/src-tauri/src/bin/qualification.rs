@@ -38,10 +38,9 @@ fn token(label: &str) -> Result<String, String> {
     eprint!("{label}: ");
     io::stderr().flush().map_err(|_| "console unavailable")?;
     let value = rpassword::read_password().map_err(|_| "secure console input unavailable")?;
-    if value.trim().is_empty() {
-        Err("empty token".into())
-    } else {
-        Ok(value)
+    match value.trim() {
+        "" => Err("empty token".into()),
+        token => Ok(token.to_owned()),
     }
 }
 
@@ -64,6 +63,10 @@ fn credentials() -> Result<QualificationCredentials, String> {
     let expected_device_uuid = prompt("Expected disposable user B device UUID")?;
     let user_a_token = token("Ordinary user A Relution access token")?;
     let user_b_token = token("Ordinary user B Relution access token")?;
+    require_two_users(
+        [&user_a_username, &user_a_token],
+        [&user_b_username, &user_b_token],
+    )?;
     Ok(QualificationCredentials {
         user_a_username,
         user_a_token,
@@ -71,6 +74,18 @@ fn credentials() -> Result<QualificationCredentials, String> {
         user_b_token,
         expected_device_uuid,
     })
+}
+
+/// The isolation checks compare two users, so one token or account must not stand for both.
+fn require_two_users(user_a: [&str; 2], user_b: [&str; 2]) -> Result<(), String> {
+    let same = |left: &str, right: &str| left.trim().eq_ignore_ascii_case(right.trim());
+    if same(user_a[0], user_b[0]) {
+        return Err("user A and user B must be different users".into());
+    }
+    if user_a[1].trim() == user_b[1].trim() {
+        return Err("user A and user B must sign in with different access tokens".into());
+    }
+    Ok(())
 }
 
 fn required_confirmation() -> &'static str {
@@ -133,7 +148,14 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::setup_failure;
+    use super::{require_two_users, setup_failure};
+
+    #[test]
+    fn one_account_or_token_cannot_stand_for_both_users() {
+        assert!(require_two_users(["anna", "token-a"], ["ben", "token-b"]).is_ok());
+        assert!(require_two_users(["anna", "token-a"], [" Anna ", "token-b"]).is_err());
+        assert!(require_two_users(["anna", "token"], ["ben", " token "]).is_err());
+    }
 
     #[test]
     fn setup_failures_are_redacted_and_fail_closed() {

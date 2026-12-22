@@ -6,7 +6,7 @@ import { ActionSummary } from "./ActionSummary";
 function renderSummary(
   state: AppAction["state"],
   options: {
-    errorMessage?: string;
+    errorCode?: string | null;
     locale?: "de" | "en";
     polling?: "polling";
   } = {},
@@ -17,8 +17,8 @@ function renderSummary(
     deviceId: "device",
     intent: "install",
     state,
-    errorCode: options.errorMessage ? "DEPLOYMENT" : null,
-    errorMessage: options.errorMessage ?? null,
+    errorCode: options.errorCode ?? null,
+    errorMessage: options.errorCode ? "Native detail in English." : null,
     createdAt: "2026-09-02T00:00:00.000Z",
     updatedAt: "2026-09-02T00:00:00.000Z",
   };
@@ -63,14 +63,15 @@ describe("ActionSummary", () => {
     );
     expect(screen.queryByText(/%/)).toBeNull();
   });
-  it("shows localized lifecycle labels and the native failure detail", () => {
-    renderSummary("failed", {
-      errorMessage: "Deployment service failed.",
-      locale: "de",
-    });
+  it.each([
+    ["UNKNOWN_RELEASED", "Sie können sie erneut anfordern."],
+    ["SUBMISSION_REJECTED", "Relution hat die Anfrage abgelehnt."],
+    // Relution reports a failed action without any code.
+    [null, "Relution konnte die Anfrage nicht abschließen."],
+  ])("explains %s in the selected language", (errorCode, text) => {
+    renderSummary("failed", { errorCode, locale: "de" });
     expect(screen.getByRole("status").textContent).toContain("Fehlgeschlagen");
-    expect(screen.getByRole("alert").textContent).toContain(
-      "Deployment service failed.",
-    );
+    expect(screen.getByRole("alert").textContent).toContain(text);
+    expect(screen.queryByText(/Native detail/)).toBeNull();
   });
 });

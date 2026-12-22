@@ -40,19 +40,29 @@ pub(crate) fn appport_local_data_directory() -> Result<PathBuf, Error> {
 
 #[cfg(windows)]
 pub(crate) fn open_https_url(url: &str) -> Result<(), Error> {
+    shell_open(std::ffi::OsStr::new(url))
+}
+
+/// Opens a folder in Explorer. The caller has validated the path.
+#[cfg(windows)]
+pub(crate) fn open_folder(folder: &std::path::Path) -> Result<(), Error> {
+    shell_open(folder.as_os_str())
+}
+
+#[cfg(windows)]
+fn shell_open(target: &std::ffi::OsStr) -> Result<(), Error> {
+    use std::os::windows::ffi::OsStrExt;
     use windows::{
-        core::PCWSTR,
+        core::{w, PCWSTR},
         Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL},
     };
-    let operation = "open".encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-    let target = url.encode_utf16().chain(Some(0)).collect::<Vec<_>>();
-    // SAFETY: both strings are valid, null-terminated UTF-16 buffers that live
-    // for the duration of this synchronous shell call. No parameters or
-    // working directory are supplied.
+    let target = target.encode_wide().chain(Some(0)).collect::<Vec<_>>();
+    // SAFETY: both strings are null-terminated UTF-16 that lives for the duration of this
+    // synchronous shell call. No parameters or working directory are supplied.
     let result = unsafe {
         ShellExecuteW(
             None,
-            PCWSTR(operation.as_ptr()),
+            w!("open"),
             PCWSTR(target.as_ptr()),
             PCWSTR::null(),
             PCWSTR::null(),
@@ -62,7 +72,9 @@ pub(crate) fn open_https_url(url: &str) -> Result<(), Error> {
     if result.0 as isize > 32 {
         Ok(())
     } else {
-        Err(Error::unknown("unable to open HTTPS URL"))
+        Err(Error::unknown(
+            "the Windows shell could not open the target",
+        ))
     }
 }
 
@@ -162,10 +174,7 @@ fn command_in(
     system_directory: &std::path::Path,
     tool: &str,
 ) -> Result<std::process::Command, Error> {
-    if !matches!(
-        tool,
-        "whoami.exe" | "icacls.exe" | "schtasks.exe" | "explorer.exe"
-    ) {
+    if tool != "schtasks.exe" {
         return Err(Error::unknown(
             "requested Windows system tool is not allowlisted",
         ));
@@ -179,6 +188,13 @@ fn command_in(
     }
     let mut command = std::process::Command::new(program);
     command.current_dir(system_directory);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // A console program would otherwise flash a terminal window over the client.
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
     Ok(command)
 }
 
@@ -192,17 +208,17 @@ mod tests {
         let base = std::env::current_dir().unwrap();
         let system32 = base.join("trusted").join("System32");
         let hostile_directory = base.join("attacker");
-        let mut command = command_in(&system32, "whoami.exe").unwrap();
+        let mut command = command_in(&system32, "schtasks.exe").unwrap();
         command.env("PATH", &hostile_directory);
 
         assert_eq!(
             command.get_program(),
-            system32.join("whoami.exe").as_os_str()
+            system32.join("schtasks.exe").as_os_str()
         );
         assert_eq!(command.get_current_dir(), Some(system32.as_path()));
         assert_ne!(
             command.get_program(),
-            hostile_directory.join("whoami.exe").as_os_str()
+            hostile_directory.join("schtasks.exe").as_os_str()
         );
     }
 
@@ -215,21 +231,16 @@ mod tests {
             .join("trusted")
             .join("System32");
 
-        assert!(command_in(&system32, "cmd.exe").is_err());
+        for tool in ["cmd.exe", "explorer.exe", "whoami.exe"] {
+            assert!(command_in(&system32, tool).is_err(), "{tool}");
+        }
     }
 
+    #[cfg(windows)]
     #[test]
-    fn explorer_is_resolved_from_system32_without_a_script_shell() {
-        let system32 = std::env::current_dir()
-            .unwrap()
-            .join("trusted")
-            .join("System32");
-        let command = command_in(&system32, "explorer.exe").unwrap();
-        assert_eq!(
-            command.get_program(),
-            system32.join("explorer.exe").as_os_str()
-        );
-        assert_eq!(command.get_current_dir(), Some(system32.as_path()));
+    fn the_allowlisted_tool_exists() {
+        let command = super::command("schtasks.exe").unwrap();
+        assert!(std::path::Path::new(command.get_program()).is_file());
     }
 
     #[test]

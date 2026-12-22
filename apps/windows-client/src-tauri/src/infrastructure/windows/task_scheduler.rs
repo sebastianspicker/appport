@@ -2,7 +2,7 @@ use crate::error::Error;
 use std::path::Path;
 
 #[cfg(windows)]
-use super::system_tools;
+use super::{path_security::current_user_sid, system_tools};
 #[cfg(windows)]
 use std::{fs, io::Write, process::Stdio};
 
@@ -27,7 +27,7 @@ const BACKGROUND_TASK_TEMPLATE: &str = r#"<?xml version="1.0" encoding="UTF-16"?
     <StartWhenAvailable>true</StartWhenAvailable>
     <RunOnlyIfNetworkAvailable>true</RunOnlyIfNetworkAvailable>
     <AllowHardTerminate>true</AllowHardTerminate>
-    <ExecutionTimeLimit>PT2M</ExecutionTimeLimit>
+    <ExecutionTimeLimit>PT10M</ExecutionTimeLimit>
     <Priority>7</Priority>
   </Settings>
   <Actions Context="Author"><Exec><Command>{command}</Command><Arguments>--background-check</Arguments></Exec></Actions>
@@ -153,34 +153,6 @@ pub(super) fn create_scheduled_task(task_name: &str, task_file: &Path) -> Result
 }
 
 #[cfg(windows)]
-pub(super) fn current_user_sid() -> Result<String, Error> {
-    let output = system_tools::command("whoami.exe")
-        .map_err(|_| Error::unknown("Windows user identity unavailable"))?
-        .args(["/user", "/fo", "csv", "/nh"])
-        .output()
-        .map_err(|_| Error::unknown("Windows user identity unavailable"))?;
-    if !output.status.success() {
-        return Err(Error::unknown("Windows user identity unavailable"));
-    }
-    parse_user_sid(&output.stdout).ok_or_else(|| Error::unknown("Windows user SID is unavailable"))
-}
-
-// whoami prints the account name in the OEM code page, so only the SID column is trusted.
-#[cfg(any(windows, test))]
-fn parse_user_sid(stdout: &[u8]) -> Option<String> {
-    String::from_utf8_lossy(stdout)
-        .split(',')
-        .nth(1)
-        .map(|value| value.trim().trim_matches('"').to_owned())
-        .filter(|value| {
-            value.strip_prefix("S-1-").is_some_and(|rest| {
-                rest.chars()
-                    .all(|character| character.is_ascii_digit() || character == '-')
-            })
-        })
-}
-
-#[cfg(windows)]
 pub(super) fn local_data_directory() -> Result<std::path::PathBuf, Error> {
     system_tools::appport_local_data_directory()
         .map_err(|_| Error::unknown("task staging directory unavailable"))
@@ -206,9 +178,7 @@ fn xml_escape(value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        background_task_name, background_task_xml, parse_user_sid, valid_task_file_name, xml_escape,
-    };
+    use super::{background_task_name, background_task_xml, valid_task_file_name, xml_escape};
     use std::path::Path;
 
     #[test]
@@ -227,6 +197,7 @@ mod tests {
         assert!(xml.contains("S-1-5-21&amp;42"));
         assert!(xml.contains("<Delay>PT15M</Delay>"));
         assert!(xml.contains("<Interval>PT4H</Interval>"));
+        assert!(xml.contains("<ExecutionTimeLimit>PT10M</ExecutionTimeLimit>"));
         assert!(xml.contains("<Arguments>--background-check</Arguments>"));
     }
 
@@ -245,13 +216,5 @@ mod tests {
         assert!(!valid_task_file_name("../task.xml"));
         assert!(!valid_task_file_name("nested\\task.xml"));
         assert!(!valid_task_file_name("task.txt"));
-    }
-
-    #[test]
-    fn sid_is_parsed_when_the_account_name_is_not_utf8() {
-        let mut csv = b"\"DOM\\J".to_vec();
-        csv.extend_from_slice(&[0xfc, 0xe4]);
-        csv.extend_from_slice(b"\",\"S-1-5-21-42-1001\"\r\n");
-        assert_eq!(parse_user_sid(&csv).as_deref(), Some("S-1-5-21-42-1001"));
     }
 }

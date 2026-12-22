@@ -19,11 +19,13 @@ export function DemoConfirmationDialog({
   const cancelRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const dialog = dialogRef.current;
+    // Confirming replaces the opening button; its card stays in the document.
+    const card = returnFocus.closest("article");
     dialog?.showModal();
     cancelRef.current?.focus();
     return () => {
       dialog?.close();
-      returnFocus.focus();
+      (returnFocus.isConnected ? returnFocus : card)?.focus();
     };
   }, [returnFocus]);
   return (

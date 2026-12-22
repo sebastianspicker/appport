@@ -15,6 +15,15 @@ use std::{fmt, marker::PhantomData};
 pub struct Page<T> {
     #[serde(alias = "items")]
     pub results: Vec<T>,
+    #[serde(default, alias = "nonpagedCount")]
+    pub total: Option<u64>,
+}
+
+impl<T> Page<T> {
+    pub(super) fn is_truncated(&self) -> bool {
+        self.total
+            .is_some_and(|total| total > self.results.len() as u64)
+    }
 }
 
 #[derive(Deserialize)]
@@ -199,7 +208,14 @@ pub struct Deployment {
     pub successful: bool,
 }
 
-impl Page<Deployment> {
+/// Has no count: an unusual one must not make the answer to a deployment unreadable.
+#[derive(Deserialize)]
+pub struct DeploymentResults {
+    #[serde(alias = "items")]
+    results: Vec<Deployment>,
+}
+
+impl DeploymentResults {
     pub(crate) fn into_deployment_response(
         self,
     ) -> Result<DeploymentResponse, crate::error::Error> {
@@ -215,8 +231,6 @@ impl Page<Deployment> {
 #[derive(Deserialize)]
 pub struct Inventory {
     pub identifier: Option<String>,
-    #[serde(rename = "name")]
-    pub _name: Option<String>,
     #[serde(rename = "appUuid")]
     pub app_uuid: Option<String>,
     #[serde(rename = "versionUuid")]
@@ -273,8 +287,8 @@ impl DeviceAction {
 #[cfg(test)]
 mod tests {
     use super::{
-        Catalog, Deployment, Device, DeviceAction, Group, Inventory, Page, PaginatedPage,
-        Permission, User,
+        Catalog, Deployment, DeploymentResults, Device, DeviceAction, Group, Inventory, Page,
+        PaginatedPage, Permission, User,
     };
     use crate::domain::{
         action::{DeploymentResponse, RemoteAction, RemoteActionDetails},
@@ -376,6 +390,12 @@ mod tests {
     }
 
     #[test]
+    fn an_unused_inventory_field_cannot_fail_the_read() {
+        let item: Inventory = serde_json::from_str(r#"{"identifier":"pkg","name":5}"#).unwrap();
+        assert_eq!(item.into_installed_app().identifier.as_deref(), Some("pkg"));
+    }
+
+    #[test]
     fn permission_subject_kinds_convert_case_insensitively() {
         let permission = |read: bool, kind: &str| {
             serde_json::from_str::<Permission>(&format!(
@@ -434,13 +454,9 @@ mod tests {
     #[test]
     fn only_one_successful_deployment_result_is_acceptance() {
         let response = |results: &[bool]| {
-            Page {
-                results: results
-                    .iter()
-                    .map(|&successful| Deployment { successful })
-                    .collect(),
-            }
-            .into_deployment_response()
+            let deployment = |&successful| Deployment { successful };
+            let results = results.iter().map(deployment).collect();
+            DeploymentResults { results }.into_deployment_response()
         };
         assert_eq!(response(&[true]).unwrap(), DeploymentResponse::Accepted);
         assert_eq!(response(&[false]).unwrap(), DeploymentResponse::NotAccepted);

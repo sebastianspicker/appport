@@ -1,13 +1,18 @@
 //! Fixed-origin Relution transport with bounded response reads.
 
 use super::{
-    dto, response, RelutionClient, MAX_JSON_BYTES, MAX_PAGES, MAX_PAGINATED_JSON_BYTES, PAGE_SIZE,
+    dto, loggable_id,
+    pagination::{
+        incomplete_list_error, pagination_limit_error, Completeness, PagedRead, PaginationBudget,
+    },
+    response, RelutionClient, MAX_JSON_BYTES, MAX_PAGES, PAGE_SIZE,
 };
 use crate::domain::{
     catalog::{AppPermission, CatalogEntry, InstalledApp},
     device::{same_uuid, AssignedDevice},
 };
-use crate::error::Error;
+use crate::error::{Error, ErrorKind};
+use crate::infrastructure::logging;
 use reqwest::{header, Method};
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -19,7 +24,7 @@ impl RelutionClient {
         token: &str,
         user_uuid: &str,
     ) -> Result<Vec<AssignedDevice>, Error> {
-        let devices: Vec<dto::Device> = self.post_pages("/api/management/v2/devices/baseInfo/query", token, json!({"filter":{"type":"logOp","operation":"AND","filters":[{"type":"string","fieldName":"userUuid","value":user_uuid},{"type":"stringEnum","fieldName":"platform","values":["WINDOWS"]}]},"getItems":true,"getNonpagedCount":true})).await?;
+        let devices: Vec<dto::Device> = self.post_pages("/api/management/v2/devices/baseInfo/query", token, json!({"filter":{"type":"logOp","operation":"AND","filters":[{"type":"string","fieldName":"userUuid","value":user_uuid},{"type":"stringEnum","fieldName":"platform","values":["WINDOWS"]}]},"getItems":true,"getNonpagedCount":true}), Completeness::BestEffort).await?;
         Ok(devices
             .into_iter()
             .map(dto::Device::into_assigned_device)
@@ -72,6 +77,7 @@ impl RelutionClient {
                 ),
                 token,
                 json!({"getItems":true,"getNonpagedCount":true}),
+                Completeness::Required,
             )
             .await?;
         Ok(items
@@ -84,43 +90,79 @@ impl RelutionClient {
         token: &str,
         app_id: &str,
     ) -> Result<Vec<AppPermission>, Error> {
-        let page: dto::Page<dto::Permission> = self
-            .get(
-                &format!(
-                    "/api/management/v1/content/apps/{}/permissions/RELEASE",
-                    encode(app_id)
-                ),
-                token,
-                vec![],
-            )
-            .await?;
-        Ok(page
-            .results
+        let path = format!(
+            "/api/management/v1/content/apps/{}/permissions/RELEASE",
+            encode(app_id)
+        );
+        let page: dto::Page<dto::Permission> = match self.get(&path, token, vec![]).await {
+            // Deleted after the catalog was read. Nobody holds a grant for it any more.
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                logging::write(format!(
+                    "application {} has no permissions: {error}",
+                    loggable_id(app_id)
+                ));
+                return Ok(vec![]);
+            }
+            page => page?,
+        };
+        let rows = if page.is_truncated() {
+            self.get_pages(&path, token, vec![]).await?
+        } else {
+            page.results
+        };
+        Ok(rows
             .into_iter()
             .map(dto::Permission::into_app_permission)
             .collect())
     }
-    /// Pages the recursive member list only until the user is found.
+    /// Pages the recursive member list only until the user is found. A group that no longer
+    /// exists, or that has more pages than one read may take, grants nothing: that hides its
+    /// applications instead of failing the whole catalog.
     pub(crate) async fn group_contains_user(
         &self,
         token: &str,
         group_id: &str,
         user_uuid: &str,
     ) -> Result<bool, Error> {
-        let members: Vec<dto::Group> = self
+        let path = format!(
+            "/api/management/v1/security/groups/{}/members",
+            encode(group_id)
+        );
+        let members: Result<PagedRead<dto::Group>, Error> = self
             .get_pages_until(
-                &format!(
-                    "/api/management/v1/security/groups/{}/members",
-                    encode(group_id)
-                ),
+                &path,
                 token,
                 vec![("recursive", "true")],
                 |member: &dto::Group| same_uuid(&member.uuid, user_uuid),
             )
-            .await?;
-        Ok(members
-            .iter()
-            .any(|member| same_uuid(&member.uuid, user_uuid)))
+            .await;
+        let is_member = |members: Vec<dto::Group>| {
+            members
+                .iter()
+                .any(|member| same_uuid(&member.uuid, user_uuid))
+        };
+        match members {
+            Ok(PagedRead::Complete(members)) => Ok(is_member(members)),
+            Ok(PagedRead::Incomplete(members)) => {
+                log_incomplete_list("GET", &path);
+                Ok(is_member(members))
+            }
+            Ok(PagedRead::LimitReached) => {
+                logging::write(format!(
+                    "group {} is too large to evaluate",
+                    loggable_id(group_id)
+                ));
+                Ok(false)
+            }
+            Err(error) if error.kind() == ErrorKind::NotFound => {
+                logging::write(format!(
+                    "group {} grants nothing: {error}",
+                    loggable_id(group_id)
+                ));
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
     }
     pub(super) async fn get_pages<T: DeserializeOwned>(
         &self,
@@ -128,7 +170,26 @@ impl RelutionClient {
         t: &str,
         q: Vec<(&str, &str)>,
     ) -> Result<Vec<T>, Error> {
-        self.get_pages_until(p, t, q, |_| false).await
+        match self.get_pages_until(p, t, q, |_| false).await? {
+            PagedRead::Complete(items) => Ok(items),
+            PagedRead::Incomplete(items) => {
+                log_incomplete_list("GET", p);
+                Ok(items)
+            }
+            PagedRead::LimitReached => pagination_limit_error(),
+        }
+    }
+    /// Like `get_pages`, for a list whose gaps would lead to a wrong decision.
+    pub(super) async fn get_all_pages<T: DeserializeOwned>(
+        &self,
+        p: &str,
+        t: &str,
+    ) -> Result<Vec<T>, Error> {
+        match self.get_pages_until(p, t, vec![], |_| false).await? {
+            PagedRead::Complete(items) => Ok(items),
+            PagedRead::Incomplete(_) => Err(incomplete_list_error()),
+            PagedRead::LimitReached => pagination_limit_error(),
+        }
     }
     async fn get_pages_until<T: DeserializeOwned>(
         &self,
@@ -136,7 +197,7 @@ impl RelutionClient {
         t: &str,
         q: Vec<(&str, &str)>,
         found: impl Fn(&T) -> bool,
-    ) -> Result<Vec<T>, Error> {
+    ) -> Result<PagedRead<T>, Error> {
         let mut out = vec![];
         let mut budget = PaginationBudget::default();
         for _ in 0..MAX_PAGES {
@@ -158,17 +219,22 @@ impl RelutionClient {
                 )
                 .await?;
             let before = out.len();
-            if budget.append_page(&mut out, page)? || out[before..].iter().any(&found) {
-                return Ok(out);
+            let last = budget.append_page(&mut out, page)?;
+            if budget.missing {
+                return Ok(PagedRead::Incomplete(out));
+            }
+            if last || out[before..].iter().any(&found) {
+                return Ok(PagedRead::Complete(out));
             }
         }
-        pagination_limit_error()
+        Ok(PagedRead::LimitReached)
     }
     pub(super) async fn post_pages<T: DeserializeOwned>(
         &self,
         p: &str,
         t: &str,
         b: serde_json::Value,
+        completeness: Completeness,
     ) -> Result<Vec<T>, Error> {
         let mut out = vec![];
         let mut budget = PaginationBudget::default();
@@ -186,7 +252,14 @@ impl RelutionClient {
                     ResponsePolicy::paginated(budget.response_limit()?),
                 )
                 .await?;
-            if budget.append_page(&mut out, page)? {
+            let last = budget.append_page(&mut out, page)?;
+            if budget.missing {
+                if completeness == Completeness::Required {
+                    return Err(incomplete_list_error());
+                }
+                log_incomplete_list("POST", p);
+            }
+            if last {
                 return Ok(out);
             }
         }
@@ -312,67 +385,37 @@ impl RelutionClient {
     }
 }
 
-fn pagination_limit_error<T>() -> Result<Vec<T>, Error> {
-    Err(Error::server(
-        "Relution pagination exceeded the configured limit",
-    ))
-}
-
-#[derive(Default)]
-struct PaginationBudget {
-    encoded_bytes: usize,
-}
-
-impl PaginationBudget {
-    fn remaining(&self) -> Result<usize, Error> {
-        MAX_PAGINATED_JSON_BYTES
-            .checked_sub(self.encoded_bytes)
-            .filter(|remaining| *remaining > 0)
-            .ok_or_else(|| Error::server("Relution pagination exceeded the response byte limit"))
-    }
-
-    fn response_limit(&self) -> Result<usize, Error> {
-        Ok(MAX_JSON_BYTES.min(self.remaining()?))
-    }
-
-    fn append_page<T>(
-        &mut self,
-        items: &mut Vec<T>,
-        response: response::DecodedResponse<dto::PaginatedPage<T>>,
-    ) -> Result<bool, Error> {
-        self.encoded_bytes = self
-            .encoded_bytes
-            .checked_add(response.encoded_bytes)
-            .filter(|total| *total <= MAX_PAGINATED_JSON_BYTES)
-            .ok_or_else(|| Error::server("Relution pagination exceeded the response byte limit"))?;
-        let total = response.value.total;
-        let page_len = response.value.results.len();
-        items.extend(response.value.results);
-        // A server may cap `limit` below PAGE_SIZE, so only `total` can say a short page is the last.
-        Ok(match total {
-            Some(total) => page_len == 0 || items.len() as u64 >= total,
-            None => page_len < PAGE_SIZE,
-        })
-    }
-}
-
 pub(super) fn encode(value: &str) -> String {
     url::form_urlencoded::byte_serialize(value.as_bytes()).collect()
 }
 
-pub(super) fn network(error: reqwest::Error) -> Error {
-    if error.is_connect() || error.is_timeout() {
+fn log_incomplete_list(method: &str, path: &str) {
+    let endpoint = response::ResponseDiagnostic::new(method, path).endpoint();
+    logging::write(format!("{}: {endpoint}", incomplete_list_error()));
+}
+
+/// For a read, every lost connection means offline. A deployment may have arrived before the
+/// connection broke, so there only a failed connection or a timeout counts as offline.
+pub(super) fn network(error: reqwest::Error, read: bool) -> Error {
+    if error.is_connect() || error.is_timeout() || read && !error.is_builder() {
         Error::offline("Relution is unreachable")
     } else {
         Error::server("Relution request failed")
     }
 }
 
-pub(super) fn status(status: reqwest::StatusCode) -> Error {
+/// `endpoint` holds no identifiers, so the detail may reach the client log.
+pub(super) fn status(status: reqwest::StatusCode, read: bool, endpoint: &str) -> Error {
     match status.as_u16() {
         401 => Error::session_expired("authorization required"),
-        403 => Error::authorization("account or token lacks required Relution access"),
-        _ => Error::server("Relution request failed after submission may have occurred"),
+        403 => Error::authorization(format!(
+            "account or token lacks required Relution access to {endpoint}"
+        )),
+        404 => Error::not_found(format!("Relution has no such resource: {endpoint}")),
+        code if read => Error::server(format!("Relution answered {code} to {endpoint}")),
+        code => Error::server(format!(
+            "Relution answered {code} to {endpoint}; submission may have occurred"
+        )),
     }
 }
 
@@ -422,7 +465,3 @@ fn append_query(url: &mut Url, query: &[(&str, &str)], tenant: &str) {
     }
     pairs.append_pair("tenantOrganizationUuid", tenant);
 }
-
-#[cfg(test)]
-#[path = "transport_tests.rs"]
-mod tests;

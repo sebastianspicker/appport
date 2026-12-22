@@ -151,31 +151,74 @@ pub fn app_from(catalog: CatalogEntry, native_app_id: &str) -> Option<AvailableA
         has_icon: catalog.has_icon,
     })
 }
-pub fn classify_catalog_inventory(
-    mut app: AvailableApp,
-    inventory: Option<&InstalledApp>,
-) -> Result<CatalogInventoryClassification, Error> {
-    let Some(inventory) = inventory else {
-        return Ok(CatalogInventoryClassification::Visible(Box::new(app)));
+/// Inventory can list one app more than once. The row that is closest to current decides:
+/// the released version itself, then the highest comparable version, then the first row.
+fn installed_row<'a>(
+    app: &AvailableApp,
+    inventory: &'a [InstalledApp],
+) -> Option<&'a InstalledApp> {
+    let rows = || {
+        inventory.iter().filter(|item| {
+            item.app_id
+                .as_deref()
+                .is_some_and(|id| same_uuid(id, &app.id))
+        })
     };
-    let labels_are_comparable = match (
-        app.released_version_label.as_deref(),
-        inventory.version_label.as_deref(),
-    ) {
-        (Some(released), Some(installed)) => {
-            compare_dotted_numeric_versions(released, installed).is_some()
+    rows()
+        .find(|item| is_released_version(app, item))
+        .or_else(|| {
+            rows()
+                .filter(|item| released_ordering(app, item).is_some())
+                .reduce(|best, item| {
+                    if is_higher_version(item, best) {
+                        item
+                    } else {
+                        best
+                    }
+                })
+        })
+        .or_else(|| rows().next())
+}
+
+fn is_released_version(app: &AvailableApp, item: &InstalledApp) -> bool {
+    item.version_id
+        .as_deref()
+        .is_some_and(|installed| same_uuid(installed, &app.released_version_id))
+}
+
+fn released_ordering(app: &AvailableApp, item: &InstalledApp) -> Option<Ordering> {
+    compare_dotted_numeric_versions(
+        app.released_version_label.as_deref()?,
+        item.version_label.as_deref()?,
+    )
+}
+
+fn is_higher_version(item: &InstalledApp, than: &InstalledApp) -> bool {
+    match (item.version_label.as_deref(), than.version_label.as_deref()) {
+        (Some(left), Some(right)) => {
+            compare_dotted_numeric_versions(left, right) == Some(Ordering::Greater)
         }
         _ => false,
+    }
+}
+
+pub fn classify_catalog_inventory(
+    mut app: AvailableApp,
+    inventory: &[InstalledApp],
+) -> Result<CatalogInventoryClassification, Error> {
+    let Some(inventory) = installed_row(&app, inventory) else {
+        return Ok(CatalogInventoryClassification::Visible(Box::new(app)));
     };
-    let matching_release = inventory
-        .version_id
-        .as_deref()
-        .is_some_and(|installed| same_uuid(installed, &app.released_version_id));
+    // The released version itself is current, whatever its label says.
+    if is_released_version(&app, inventory) {
+        return Ok(CatalogInventoryClassification::InstalledCurrent);
+    }
+    let labels_are_comparable = released_ordering(&app, inventory).is_some();
     apply_inventory(&mut app, Some(inventory));
     if app.install_state == AppInstallState::UpdateAvailable {
         return Ok(CatalogInventoryClassification::Visible(Box::new(app)));
     }
-    if labels_are_comparable || matching_release || inventory.has_update == Some(false) {
+    if labels_are_comparable || inventory.has_update == Some(false) {
         Ok(CatalogInventoryClassification::InstalledCurrent)
     } else {
         Err(Error::server(

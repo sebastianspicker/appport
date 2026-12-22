@@ -36,12 +36,25 @@ the qualification utility at runtime. It contains identifiers for disposable tes
 resources, expected versions, and cleanup responsibility. Keep this tenant-specific
 file out of the repository and generated release records.
 
+## Network
+
+Requests go directly to the Relution origin or through the HTTP proxy that the current
+user has set by hand in the Windows settings. Appport reads that setting and its exception
+list again for every new connection. If the variable `HTTPS_PROXY` or `ALL_PROXY` is set,
+it is used instead, with the exceptions in `NO_PROXY`. Proxy setup scripts (PAC), SOCKS
+proxies and a proxy set for the whole PC are not supported. Appport trusts the public
+certificate authorities built into it, not the Windows certificate store, so it does not
+connect through a proxy that decrypts TLS.
+
 ## Personal tokens
 
 The desktop client accepts a personal token through its masked sign-in field. The
 qualification utility reads tokens from masked console input. Appport does not read
 tokens from command-line arguments, environment variables, configuration files, or
-build settings, and it never writes them to logs or reports.
+build settings, and it never writes them to logs or reports. The stored session names the
+Relution origin and organization of the build that saved it; a build for another one does
+not use it. Windows stores at most 2,560 bytes per session, so a token of more than about
+2,300 characters is refused with its own message.
 
 Personal tokens are the only supported authentication method. Basic authentication,
 portal cookies, HTML login, client secrets, private keys, and administrative
@@ -66,8 +79,8 @@ or binary bodies, and identifying JSON values are omitted. A body is limited to
 
 Native debug builds also write these records to stderr with the
 `APPPORT_RELUTION_DIAGNOSTIC` prefix. Terminal, IDE, and CI output can therefore
-contain tenant troubleshooting data. Logs expire on the first diagnostic write
-after seven days. Remove the files and captured output when the investigation is
+contain tenant troubleshooting data. A log file without a write for seven days is
+deleted at the next diagnostic write. Remove the files and captured output when the investigation is
 finished, unless they must be retained for an incident.
 
 See [Development](DEVELOPMENT.md) for a read-only Windows development example and

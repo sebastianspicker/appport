@@ -33,23 +33,46 @@ export const sourceGateNames = Object.freeze(
   sourceGateCommands.map(([name]) => name),
 );
 
-const staticQualityChecks = Object.freeze([
+const staticQualityCommand = [
   "quality:lint:source",
   "quality:style:source",
   "quality:size:source",
   "quality:duplicates:source",
-]);
+]
+  .map((script) => `pnpm ${script}`)
+  .join(" && ");
+
+/** A gate runs whatever its script says, so the script must not swallow a failure. */
+function maskedScriptFailures(scripts, commands) {
+  const names = new Set([
+    "verify:source",
+    "demo:verify",
+    ...commands.flatMap(([, , [script]]) => script ?? []),
+  ]);
+  const failures = [];
+  // A Set also visits the names that are added while it is read.
+  for (const name of names) {
+    const command = scripts[name] ?? "";
+    const idle = command
+      .split("&&")
+      .some((step) => /^\s*(?:$|(?:true|echo|exit)\b|:)/.test(step));
+    if (idle || /[|;]|(?<!&)&(?!&)/.test(command))
+      failures.push(`package script ${name} must not hide a failure`);
+    for (const [, nested] of command.matchAll(/\bpnpm\s+([a-z]+:[\w:-]+)/g))
+      names.add(nested);
+  }
+  return failures;
+}
 
 export function sourceGateCompositionFailures(
   scripts,
   commands = sourceGateCommands,
 ) {
-  const failures = [];
-  const staticQuality = scripts["quality:source:static"] ?? "";
-  for (const check of staticQualityChecks) {
-    if (!staticQuality.includes(check)) {
-      failures.push(`quality:source:static must invoke ${check}`);
-    }
+  const failures = maskedScriptFailures(scripts, commands);
+  if (scripts["quality:source:static"] !== staticQualityCommand) {
+    failures.push(
+      `quality:source:static must be exactly: ${staticQualityCommand}`,
+    );
   }
   verifyGate(failures, commands, "quality", "quality:source:static");
   verifyGate(failures, commands, "tooling-tests", "tooling:test");

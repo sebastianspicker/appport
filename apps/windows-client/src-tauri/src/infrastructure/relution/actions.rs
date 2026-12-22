@@ -4,6 +4,7 @@ use super::{dto, encode, RelutionClient};
 use crate::domain::action::{DeploymentResponse, RemoteAction};
 use crate::error::Error;
 use serde_json::json;
+use std::collections::HashSet;
 
 impl RelutionClient {
     pub(crate) async fn device_actions(
@@ -12,14 +13,16 @@ impl RelutionClient {
         device_id: &str,
     ) -> Result<Vec<RemoteAction>, Error> {
         let actions: Vec<dto::DeviceAction> = self
-            .get_pages(
+            .get_all_pages(
                 &format!("/api/management/v1/devices/{}/actions", encode(device_id)),
                 token,
-                vec![],
             )
             .await?;
+        // An action that arrives between two pages shifts the list and repeats an entry.
+        let mut seen = HashSet::new();
         Ok(actions
             .into_iter()
+            .filter(|action| seen.insert(action.uuid.clone()))
             .map(dto::DeviceAction::into_remote_action)
             .collect())
     }
@@ -31,7 +34,7 @@ impl RelutionClient {
         version_id: &str,
         device_id: &str,
     ) -> Result<DeploymentResponse, Error> {
-        let response: dto::Page<dto::Deployment> = self
+        let response: dto::DeploymentResults = self
             .post_once(
                 &format!(
                     "/api/management/v1/content/apps/{}/versions/{}/deployments",

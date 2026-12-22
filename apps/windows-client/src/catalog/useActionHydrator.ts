@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { problemCopy, type Locale } from "../i18n/copy";
+import { problemFor } from "../native-bridge/problem";
 import type { AppAction, AvailableApp } from "../native-bridge/types";
 import {
   completeTerminalAction,
   isTerminalActionState,
+  nextActionGeneration,
   saveAction,
+  withoutKey,
+  type ActionGenerations,
+  type ActionStateSetters,
+  type CompleteAction,
 } from "./actionState";
-import type { PollingState } from "./model";
+import type { RequestOutcome } from "./model";
 import type { PollTimerRegistry } from "./usePollTimerRegistry";
 import { HydrationPool } from "./hydrationPool";
 
@@ -19,22 +26,22 @@ type HydrationAttempt = HydrationMarker & {
   actionGeneration: number;
 };
 
-type HydrationContext = {
-  actions: MutableRefObject<ReadonlyMap<string, AppAction>>;
-  actionGenerations: MutableRefObject<Map<string, number>>;
-  beginPolling: (action: AppAction) => void;
-  isCurrent: (
-    appId: string,
-    actionGeneration: number,
-    sessionGeneration: number,
-  ) => boolean;
-  generation: MutableRefObject<number>;
-  load: () => Promise<void>;
-  mounted: MutableRefObject<boolean>;
-  pollTimers: PollTimerRegistry;
-  setActions: Dispatch<SetStateAction<Map<string, AppAction>>>;
-  setPolling: Dispatch<SetStateAction<Map<string, PollingState>>>;
-};
+type HydrationContext = ActionGenerations &
+  ActionStateSetters & {
+    actions: MutableRefObject<ReadonlyMap<string, AppAction>>;
+    beginPolling: (action: AppAction) => void;
+    complete: CompleteAction;
+    isCurrent: (
+      appId: string,
+      actionGeneration: number,
+      sessionGeneration: number,
+    ) => boolean;
+    locale: Locale;
+    pendingStarts: MutableRefObject<ReadonlyMap<string, symbol>>;
+    pollTimers: PollTimerRegistry;
+    report: (outcome: RequestOutcome) => void;
+    setCheckNotes: Dispatch<SetStateAction<Map<string, string>>>;
+  };
 
 function isHydrated(
   hydrated: ReadonlyMap<string, HydrationMarker>,
@@ -56,14 +63,14 @@ function beginHydrationAttempt(
   const actionId = application.activeActionId;
   const sessionGeneration = context.generation.current;
   if (!actionId) return;
+  // The pending request delivers this action itself; a read here would make its result stale.
+  if (context.pendingStarts.current.has(application.id)) return;
   // This session already tracks the action, so its poll loop must keep running.
   if (context.actions.current.get(application.id)?.id === actionId) return;
   const marker = { actionId, sessionGeneration };
   if (isHydrated(hydrated, application.id, marker)) return;
   hydrated.set(application.id, marker);
-  const actionGeneration =
-    (context.actionGenerations.current.get(application.id) ?? 0) + 1;
-  context.actionGenerations.current.set(application.id, actionGeneration);
+  const { actionGeneration } = nextActionGeneration(application.id, context);
   return { ...marker, actionGeneration };
 }
 
@@ -84,25 +91,48 @@ function isCurrentHydrationResult(
   );
 }
 
-function discardFailedHydration(
+/** Offers "Resume", which loads the catalog again and with it this action. */
+function pauseFailedHydration(
   context: HydrationContext,
   hydrated: Map<string, HydrationMarker>,
-  application: AvailableApp,
+  { id }: AvailableApp,
   attempt: HydrationAttempt,
+  error: unknown,
 ) {
-  const stillCurrent =
-    context.mounted.current &&
-    context.generation.current === attempt.sessionGeneration &&
-    context.actionGenerations.current.get(application.id) ===
-      attempt.actionGeneration;
-  if (stillCurrent) hydrated.delete(application.id);
+  if (
+    !context.isCurrent(id, attempt.actionGeneration, attempt.sessionGeneration)
+  )
+    return;
+  hydrated.delete(id);
+  const reason = problemCopy(context.locale, problemFor(error)).join(". ");
+  context.setCheckNotes((existing) => new Map(existing).set(id, reason));
+  context.setPolling((existing) => new Map(existing).set(id, "paused"));
+}
+
+/** A failed read must not outlive the action it was about, nor the next attempt. */
+function clearFailedReads(
+  context: HydrationContext,
+  applications: AvailableApp[],
+) {
+  const untracked = applications.filter(
+    ({ id }) => !context.actions.current.has(id),
+  );
+  const cleared = <Value>(existing: Map<string, Value>) =>
+    untracked.some(({ id }) => existing.has(id))
+      ? untracked.reduce((next, { id }) => withoutKey(next, id), existing)
+      : existing;
+  context.setCheckNotes(cleared);
+  context.setPolling(cleared);
 }
 
 async function applyHydratedAction(
   context: HydrationContext,
+  application: AvailableApp,
   action: AppAction,
 ) {
   saveAction(action, context.setActions);
+  if (action.state === "unknown" && application.activeActionState !== "unknown")
+    context.report({ appId: action.appId, action });
   if (!isTerminalActionState(action.state)) {
     context.beginPolling(action);
     return;
@@ -111,7 +141,7 @@ async function applyHydratedAction(
     action,
     context.pollTimers,
     context.setPolling,
-    context.load,
+    context.complete,
   );
 }
 
@@ -134,9 +164,9 @@ async function hydrateAction(
     if (!action) return;
     if (!isCurrentHydrationResult(context, application, attempt, action))
       return;
-    await applyHydratedAction(context, action);
-  } catch {
-    discardFailedHydration(context, hydrated, application, attempt);
+    await applyHydratedAction(context, application, action);
+  } catch (error) {
+    pauseFailedHydration(context, hydrated, application, attempt, error);
   }
 }
 
@@ -146,6 +176,7 @@ export function useActionHydrator(context: HydrationContext) {
   const hydrated = useRef(new Map<string, HydrationMarker>());
   const hydrateActions = useCallback(
     async (applications: AvailableApp[]) => {
+      clearFailedReads(context, applications);
       await Promise.all(
         applications.map((application) =>
           hydrateAction(context, hydrated.current, application, pool.current),

@@ -1,6 +1,6 @@
 use super::{
-    dto, response::DecodedResponse, Error, PaginationBudget, MAX_JSON_BYTES,
-    MAX_PAGINATED_JSON_BYTES, PAGE_SIZE,
+    dto, DecodedResponse, Error, PaginationBudget, MAX_JSON_BYTES, MAX_PAGINATED_JSON_BYTES,
+    PAGE_SIZE,
 };
 
 fn page(
@@ -53,9 +53,11 @@ fn short_page_is_not_final_while_total_reports_more_items() {
     assert!(!budget
         .append_page(&mut items, page(0, 50, Some(230), 1))
         .unwrap());
+    assert!(!budget.missing);
     assert!(budget
         .append_page(&mut items, page(50, 0, Some(230), 1))
         .unwrap());
+    assert!(budget.missing);
     assert!(budget
         .append_page(&mut Vec::new(), page(0, 50, None, 1))
         .unwrap());
@@ -70,6 +72,7 @@ fn pagination_keeps_the_per_response_limit_within_the_aggregate_budget() {
     assert_eq!(
         PaginationBudget {
             encoded_bytes: MAX_PAGINATED_JSON_BYTES - 1,
+            missing: false,
         }
         .response_limit()
         .unwrap(),

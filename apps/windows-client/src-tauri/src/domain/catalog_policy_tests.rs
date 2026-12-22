@@ -47,7 +47,7 @@ fn applied(released: Option<&str>, inventory: &InstalledApp) -> AppInstallState 
 }
 
 fn classified(released: Option<&str>, inventory: &InstalledApp) -> Result<&'static str, Error> {
-    match classify_catalog_inventory(app(released), Some(inventory))? {
+    match classify_catalog_inventory(app(released), std::slice::from_ref(inventory))? {
         CatalogInventoryClassification::Visible(app) => Ok(match app.install_state {
             AppInstallState::Available => "visible_available",
             AppInstallState::UpdateAvailable => "visible_update",
@@ -192,11 +192,49 @@ fn apply_inventory_records_installed_version_and_ignores_absent_inventory() {
 
 #[test]
 fn classification_without_inventory_is_visible_available() {
-    let result = classify_catalog_inventory(app(Some("2.0")), None).unwrap();
+    let result = classify_catalog_inventory(app(Some("2.0")), &[]).unwrap();
     assert!(matches!(
         result,
         CatalogInventoryClassification::Visible(app) if app.install_state == AppInstallState::Available
     ));
+}
+
+#[test]
+fn the_released_version_is_current_even_when_its_label_differs() {
+    let relabelled = installed(Some("VER-2"), Some("1.9"), Some(true));
+    assert_eq!(
+        classified(Some("2.0"), &relabelled),
+        Ok("installed_current")
+    );
+}
+
+#[test]
+fn several_inventory_rows_are_judged_by_the_one_closest_to_current() {
+    let classify =
+        |rows: &[InstalledApp]| match classify_catalog_inventory(app(Some("2.0")), rows).unwrap() {
+            CatalogInventoryClassification::Visible(app) => app.installed_version_label,
+            CatalogInventoryClassification::InstalledCurrent => Some("current".into()),
+        };
+    let old = installed(Some("ver-1"), Some("1.0"), None);
+    let newer = installed(Some("ver-1b"), Some("1.5"), None);
+    let released = installed(Some("ver-2"), None, None);
+    let unreadable = installed(None, Some("beta"), None);
+    let mut other_app = installed(Some("ver-2"), Some("2.0"), None);
+    other_app.app_id = Some("app-2".into());
+
+    for rows in [
+        [old.clone(), released.clone()],
+        [released.clone(), old.clone()],
+    ] {
+        assert_eq!(classify(&rows).as_deref(), Some("current"));
+    }
+    for rows in [
+        [unreadable.clone(), old.clone(), newer.clone()],
+        [newer.clone(), old.clone(), unreadable.clone()],
+    ] {
+        assert_eq!(classify(&rows).as_deref(), Some("1.5"));
+    }
+    assert_eq!(classify(&[other_app, old]).as_deref(), Some("1.0"));
 }
 
 #[test]

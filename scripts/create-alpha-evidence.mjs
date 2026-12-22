@@ -29,6 +29,7 @@ const version = readJson(resolve(root, "package.json")).version;
 const evidenceDirectory = resolve(root, `release-artifacts/${version}`);
 const output = resolve(evidenceDirectory, "evidence.json");
 const sourceEntries = [
+  ".gitattributes",
   ".github",
   ".gitignore",
   ".node-version",
@@ -73,6 +74,9 @@ const forbiddenBinaryMarkers = [
   "TECHNICAL_ACCOUNT",
   "BEGIN PRIVATE KEY",
   "BEGIN RSA PRIVATE KEY",
+  "BEGIN EC PRIVATE KEY",
+  "BEGIN ENCRYPTED PRIVATE KEY",
+  "BEGIN OPENSSH PRIVATE KEY",
   "technical-account-token",
 ];
 const inputOptions = new Map([
@@ -115,6 +119,7 @@ function main() {
   const candidateBinding = createCandidateBinding(
     artifact,
     qualificationUtility,
+    clientExecutable,
     configuration,
     repository,
   );
@@ -139,7 +144,10 @@ function main() {
     qualifications,
   );
   ensureDirectory(evidenceDirectory);
-  writeSupplementalEvidence(repository, configuration, artifact);
+  writeSupplementalEvidence(repository, configuration, artifact, {
+    qualificationUtility,
+    clientExecutable,
+  });
   writeJson(
     "evidence.json",
     createEvidence({
@@ -160,7 +168,10 @@ function main() {
   setExitStatus(inputs, sourceGatesPassed, candidateReady, pilotQualified);
 }
 
-export function parseArguments(arguments_) {
+export function parseArguments(rawArguments) {
+  // pnpm forwards the "--" of "pnpm alpha:evidence -- --msi ...".
+  const arguments_ =
+    rawArguments[0] === "--" ? rawArguments.slice(1) : rawArguments;
   const inputs = emptyInputs();
   for (let index = 0; index < arguments_.length; index += 2) {
     setInputPath(inputs, arguments_[index], arguments_[index + 1]);
@@ -223,11 +234,13 @@ function inspectRepository() {
 function createCandidateBinding(
   artifact,
   qualificationUtility,
+  clientExecutable,
   configuration,
   repository,
 ) {
   return {
     candidateMsiSha256: artifact?.sha256 ?? null,
+    clientExecutableSha256: clientExecutable?.sha256 ?? null,
     qualificationUtilitySha256: qualificationUtility?.sha256 ?? null,
     configurationFingerprintSha256: configuration.fingerprintSha256,
     sourceRevision: repository.commit,
@@ -282,7 +295,11 @@ function candidateRequirements(context) {
   ];
 }
 
-function isPilotQualified(candidateReady, configuration, qualifications) {
+export function isPilotQualified(
+  candidateReady,
+  configuration,
+  qualifications,
+) {
   const cleanupPassed =
     configuration.profile === "read_only" ||
     qualifications.cleanupQualification.status === "passed";
@@ -293,14 +310,22 @@ function isPilotQualified(candidateReady, configuration, qualifications) {
   );
 }
 
-function writeSupplementalEvidence(repository, configuration, artifact) {
+function writeSupplementalEvidence(
+  repository,
+  configuration,
+  artifact,
+  executables,
+) {
   writeJson("source-revision-state.json", repository);
   writeJson(
     "configuration-fingerprint.json",
     configurationFingerprint(configuration),
   );
-  writeJson("embedded-secret-scan.json", embeddedSecretScan(artifact));
-  if (artifact) writeMsiSha256(artifact);
+  writeJson(
+    "embedded-secret-scan.json",
+    embeddedSecretScan({ msi: artifact, ...executables }),
+  );
+  writeMsiSha256(artifact);
 }
 
 function configurationFingerprint(configuration) {
@@ -314,19 +339,29 @@ function configurationFingerprint(configuration) {
   };
 }
 
-function embeddedSecretScan(artifact) {
-  if (!artifact) return { artifact: null, passed: false, forbiddenMarkers: [] };
+/** The MSI compresses its files, so only the scans of the executables see their text. */
+export function embeddedSecretScan(files) {
+  const scans = Object.fromEntries(
+    Object.entries(files).map(([role, file]) => [
+      role,
+      {
+        artifact: file?.name ?? null,
+        passed: file?.embeddedSecretScanPassed ?? false,
+        forbiddenMarkers: file?.forbiddenMarkers ?? [],
+      },
+    ]),
+  );
   return {
-    artifact: artifact.name,
-    passed: artifact.embeddedSecretScanPassed,
-    forbiddenMarkers: artifact.forbiddenMarkers,
+    passed: Object.values(scans).every((scan) => scan.passed),
+    ...scans,
   };
 }
 
+/** Always written: a digest left by an earlier run would look like part of this evidence. */
 function writeMsiSha256(artifact) {
   fs.writeFileSync(
     resolve(evidenceDirectory, "msi-sha256.txt"),
-    `${artifact.sha256}  ${artifact.name}\n`,
+    artifact ? `${artifact.sha256}  ${artifact.name}\n` : "no MSI supplied\n",
     { mode: 0o600 },
   );
 }

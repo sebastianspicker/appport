@@ -29,7 +29,7 @@ use crate::{
     domain::catalog::CatalogView,
     infrastructure::{
         relution,
-        windows::{platform, task},
+        windows::{platform, proxy, task},
     },
     interface::{commands, runtime},
 };
@@ -39,7 +39,7 @@ use std::sync::Arc;
 /// Starts the process after selecting the self-check, background, or foreground mode.
 #[cfg(windows)]
 pub fn run() {
-    let arguments: Vec<String> = std::env::args().collect();
+    let arguments = runtime::launch_arguments();
     if matches!(
         runtime::launch_mode(&arguments),
         runtime::LaunchMode::QualificationSelfCheck
@@ -82,12 +82,15 @@ fn run_background_mode(
     ) {
         return false;
     }
-    let Ok(client) = relution::RelutionClient::new(config).map(Arc::new) else {
+    let Ok(client) = relution::RelutionClient::new(config, proxy::from_settings())
+        .map(Arc::new)
+        .inspect_err(|error| logging::write(error))
+    else {
         return true;
     };
     let catalog = Arc::new(CatalogService::with_journal(client, journal));
     if let Err(error) = background::run_background_check(catalog) {
-        logging::write(error);
+        logging::write(format!("background check failed: {}", error.log_text()));
     }
     true
 }
@@ -100,7 +103,7 @@ fn foreground_client(config: relution::RelutionConfig) -> Option<Arc<relution::R
         logging::write(error);
         return None;
     }
-    relution::RelutionClient::new(config)
+    relution::RelutionClient::new(config, proxy::from_settings())
         .map(Arc::new)
         .inspect_err(|error| logging::write(error))
         .ok()
@@ -129,6 +132,11 @@ fn launch_tauri(
     ));
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(
+            tauri::plugin::Builder::<_>::new("navigation-guard")
+                .on_navigation(|_, url| runtime::allows_navigation(url))
+                .build(),
+        )
         .manage(state)
         .invoke_handler(commands::invoke_handler())
         .run(tauri::generate_context!())

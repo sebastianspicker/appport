@@ -1,4 +1,4 @@
-use super::actions_tests::service_with_test_evidence;
+use crate::application::action_test_support::service_with_test_evidence;
 use crate::{
     application::{
         action_test_support::{journal_environment, JournalSandbox, ASSIGNED_DEVICE},
@@ -59,11 +59,19 @@ fn persist_accepted(age_seconds: i64, verifying: bool) {
     run(journal.backdate("action", age_seconds)).expect("backdate");
 }
 
-/// Answers device, inventory, and device-action reads and records which paths were requested.
+/// The catalog with this released version of the requested application.
+fn released(version: &str) -> String {
+    format!(
+        r#"{{"results":[{{"uuid":"app","name":"App","defaultName":null,"description":null,"developerInformation":null,"subType":"WINGET","platforms":["WINDOWS"],"versions":{{"RELEASE":{{"uuid":"{version}","versionName":"3"}}}},"icon":null,"internalName":"app.package"}}]}}"#
+    )
+}
+
+/// Answers device, inventory, device-action, and catalog reads and records the requested paths.
 fn relution(
     expected: usize,
     inventory: &'static str,
     remote_actions: &'static str,
+    catalog: String,
 ) -> (
     url::Url,
     Arc<Mutex<Vec<String>>>,
@@ -77,6 +85,8 @@ fn relution(
             ASSIGNED_DEVICE
         } else if line.contains("/installedApps/baseInfo/query") {
             inventory
+        } else if line.contains("/content/apps/baseInfo") {
+            &catalog
         } else {
             assert!(
                 line.contains("/api/management/v1/devices/device/actions"),
@@ -95,7 +105,21 @@ fn get_unknown_action(
     inventory: &'static str,
     remote_actions: &'static str,
 ) -> (ActionState, Vec<String>) {
-    let (base, observed, handle) = relution(expected_requests, inventory, remote_actions);
+    get_action_while_released("version", expected_requests, inventory, remote_actions)
+}
+
+fn get_action_while_released(
+    version: &str,
+    expected_requests: usize,
+    inventory: &'static str,
+    remote_actions: &'static str,
+) -> (ActionState, Vec<String>) {
+    let (base, observed, handle) = relution(
+        expected_requests,
+        inventory,
+        remote_actions,
+        released(version),
+    );
     let (service, _) = service_with_test_evidence(client(base, true));
     let action = run(service.get_action("token", "user", "action", 1)).expect("action");
     // Checked before joining so a missing request fails instead of blocking the mock server.
@@ -188,6 +212,34 @@ fn old_unknown_action_stays_locked_while_a_matching_relution_action_is_active() 
 }
 
 #[test]
+fn a_request_that_was_carried_out_stays_locked_until_another_version_is_released() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    persist_unknown(UNKNOWN_RELEASE_AFTER_SECONDS + 1);
+
+    let (state, _) = get_unknown_action(4, NO_INVENTORY, EXECUTED_REMOTE);
+    assert_eq!(state, ActionState::Unknown);
+    assert!(new_request_allowed().is_err());
+
+    let (state, _) = get_action_while_released("version-3", 4, NO_INVENTORY, EXECUTED_REMOTE);
+    assert_eq!(state, ActionState::Failed);
+    assert_eq!(saved().error_code.as_deref(), Some("UNKNOWN_RELEASED"));
+    new_request_allowed().expect("lock released");
+}
+
+#[test]
+fn another_released_version_does_not_unlock_a_request_that_may_still_run() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    persist_unknown(UNKNOWN_RELEASE_AFTER_SECONDS + 1);
+
+    let (state, observed) = get_action_while_released("version-3", 3, NO_INVENTORY, PENDING_REMOTE);
+
+    assert_eq!(state, ActionState::Unknown);
+    assert!(!observed.iter().any(|line| line.contains("/content/apps")));
+}
+
+#[test]
 fn verification_timer_starts_when_relution_reports_execution() {
     let _environment = journal_environment();
     let _sandbox = JournalSandbox::new();
@@ -212,4 +264,48 @@ fn verification_times_out_fifteen_minutes_after_it_began_despite_repeated_polls(
         saved().error_code.as_deref(),
         Some("INVENTORY_VERIFICATION_TIMEOUT")
     );
+}
+
+#[test]
+fn a_row_left_reserved_becomes_unknown_at_the_next_status_check() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    run(ActionJournal::new().reserve(reservation("action"))).expect("reserve");
+
+    let (state, _) = get_unknown_action(2, NO_INVENTORY, NO_INVENTORY);
+
+    assert_eq!(state, ActionState::Unknown);
+    assert_eq!(saved().error_code.as_deref(), Some("SUBMISSION_UNCERTAIN"));
+    assert!(new_request_allowed().is_err());
+}
+
+#[test]
+fn a_timestamp_days_ahead_restarts_the_release_delay_instead_of_extending_it() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    persist_unknown(-3 * 24 * 60 * 60);
+
+    let (state, _) = get_unknown_action(2, NO_INVENTORY, NO_INVENTORY);
+    assert_eq!(state, ActionState::Unknown);
+
+    run(ActionJournal::new().backdate("action", UNKNOWN_RELEASE_AFTER_SECONDS + 1))
+        .expect("backdate");
+    let (state, _) = get_unknown_action(3, NO_INVENTORY, NO_INVENTORY);
+    assert_eq!(state, ActionState::Failed);
+    assert_eq!(saved().error_code.as_deref(), Some("UNKNOWN_RELEASED"));
+}
+
+/// The PC may have started with a slow clock. Moving the saved time back would end the delay
+/// as soon as the clock is right again.
+#[test]
+fn a_timestamp_an_hour_ahead_stays_as_it_is() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    persist_unknown(-3600);
+    let before = saved().updated_at;
+
+    let (state, _) = get_unknown_action(2, NO_INVENTORY, NO_INVENTORY);
+
+    assert_eq!(state, ActionState::Unknown);
+    assert_eq!(saved().updated_at, before);
 }

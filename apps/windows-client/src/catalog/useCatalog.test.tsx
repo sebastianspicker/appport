@@ -19,6 +19,30 @@ const useEnglishCatalog = () => useCatalog("en");
 
 beforeEach(() => resetNativeMockDefaults(vi.mocked(native)));
 
+it("refreshes even if another load replaces the running refresh", async () => {
+  const slow = deferred<ReturnType<typeof catalogSnapshot>>();
+  const { result } = renderHook(() => useCatalog("en"));
+  await waitFor(() => expect(result.current.catalog.phase).toBe("empty"));
+  vi.mocked(native.loadCatalog).mockReturnValueOnce(slow.promise);
+  await act(async () => {
+    void result.current.catalog.load("apps", true, true);
+  });
+  await act(async () => {
+    await result.current.catalog.load("apps", false);
+  });
+  expect(native.loadCatalog).toHaveBeenLastCalledWith({
+    view: "apps",
+    forceRefresh: true,
+  });
+  await act(async () => {
+    await result.current.catalog.load("apps", false);
+  });
+  expect(native.loadCatalog).toHaveBeenLastCalledWith({
+    view: "apps",
+    forceRefresh: false,
+  });
+});
+
 describe("catalog loading", () => {
   it("uses the resolved initial view and shows its catalog", async () => {
     vi.mocked(native.initialView).mockResolvedValue("updates");

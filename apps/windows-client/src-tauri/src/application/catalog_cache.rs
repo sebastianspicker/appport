@@ -1,5 +1,6 @@
 //! Monotonic, generation-fenced catalog and icon caches.
 
+use super::catalog::NOT_PERMITTED;
 use crate::domain::catalog::{AvailableApp, DeviceSummary};
 use crate::error::Error;
 use std::{
@@ -164,6 +165,11 @@ impl CatalogCache {
         }
     }
 
+    /// Fails once the refresh that owns `context` has been invalidated.
+    pub(super) fn check_refresh(&self, context: &RefreshContext) -> Result<(), Error> {
+        self.for_refresh(context).map(|_| ())
+    }
+
     pub(super) fn record_failure(
         &self,
         context: &RefreshContext,
@@ -181,7 +187,6 @@ impl CatalogCache {
         &self,
         generation: u64,
         locale: &str,
-        revision: Option<&str>,
         app_id: &str,
         ttl: Duration,
     ) -> Result<Option<IconAuthorization>, Error> {
@@ -192,14 +197,11 @@ impl CatalogCache {
         if catalog.loaded_at.elapsed() >= ttl {
             return Ok(None);
         }
-        if revision.is_some_and(|revision| revision != catalog.value.revision) {
-            return Err(Error::server("catalog revision is no longer current"));
-        }
         if !catalog
             .authorized_ids
             .contains(&app_id.to_ascii_lowercase())
         {
-            return Err(Error::server("application is not permitted"));
+            return Err(Error::authorization(NOT_PERMITTED));
         }
         Ok(Some(IconAuthorization {
             revision: catalog.value.revision.clone(),

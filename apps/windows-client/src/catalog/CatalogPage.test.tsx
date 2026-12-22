@@ -2,6 +2,7 @@ import {
   act,
   fireEvent,
   render,
+  renderHook,
   screen,
   waitFor,
 } from "@testing-library/react";
@@ -10,6 +11,8 @@ import { App } from "../app/App";
 import { native } from "../native-bridge/native";
 import { AppActionState } from "./AppActionState";
 import { CatalogNavigation } from "./CatalogNavigation";
+import { CatalogTask } from "./CatalogTask";
+import { useCatalog } from "./useCatalog";
 import {
   availableApp,
   catalogSnapshot,
@@ -90,8 +93,10 @@ it("shows a dismissible receipt only after confirmed success removes the applica
     await screen.findByText("Editor · Installation confirmed"),
   ).toBeTruthy();
   expect(native.act).toHaveBeenCalledTimes(1);
-  expect(document.activeElement?.textContent).toContain(
-    "Editor · Installation confirmed",
+  await waitFor(() =>
+    expect(document.activeElement?.textContent).toContain(
+      "Editor · Installation confirmed",
+    ),
   );
   expect(screen.queryByRole("heading", { name: "Editor" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
@@ -176,7 +181,13 @@ it("shows verification as the task phase without a misleading Starting control",
   expect(native.act).toHaveBeenCalledTimes(1);
 });
 
-it("retains unknown-submission guidance when changing catalog tabs", async () => {
+it("keeps unknown-submission guidance on the card in its own tab", async () => {
+  vi.mocked(native.loadCatalog).mockImplementation(async ({ view }) =>
+    catalogSnapshot(
+      view === "apps" ? [availableApp("editor", "Editor")] : [],
+      nativeBootstrap({ writesEnabled: true }),
+    ),
+  );
   vi.mocked(native.act).mockResolvedValue({
     id: "unknown-action",
     appId: "editor",
@@ -193,14 +204,24 @@ it("retains unknown-submission guidance when changing catalog tabs", async () =>
   fireEvent.click(screen.getByRole("button", { name: "Request installation" }));
   await screen.findByText("unknown-action");
   fireEvent.click(screen.getByRole("button", { name: /Updates \(/ }));
-  expect(screen.getByText("unknown-action")).toBeTruthy();
+  expect(
+    screen.queryByRole("heading", { name: "Installation status" }),
+  ).toBeNull();
+  expect(screen.queryByText("unknown-action")).toBeNull();
+  expect(
+    await screen.findByText(
+      /^Editor · The final result is unknown\..* unknown-action$/,
+    ),
+  ).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Available \(/ }));
+  expect(await screen.findByText("unknown-action")).toBeTruthy();
   expect(
     screen.queryByRole("button", { name: "Request installation" }),
   ).toBeNull();
   expect(native.act).toHaveBeenCalledTimes(1);
 });
 
-it("does not produce a receipt from absence in another catalog view", async () => {
+it("closes the status page on a tab and shows the result above the list", async () => {
   vi.mocked(native.act).mockResolvedValue({
     id: "succeeded-action",
     appId: "editor",
@@ -223,9 +244,10 @@ it("does not produce a receipt from absence in another catalog view", async () =
   fireEvent.click(screen.getByRole("button", { name: /Updates \(/ }));
   await waitFor(() => expect(native.loadCatalog).toHaveBeenCalledTimes(3));
   expect(
-    screen.getByRole("heading", { name: "Installation status" }),
-  ).toBeTruthy();
-  expect(screen.queryByText("Editor · Installation confirmed")).toBeNull();
+    screen.queryByRole("heading", { name: "Installation status" }),
+  ).toBeNull();
+  expect(screen.getByText("Editor · Installation confirmed")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
 });
 
 it("offers a new request when a succeeded local action no longer matches the application", () => {
@@ -266,4 +288,110 @@ it("labels the software navigation in the selected language", () => {
   expect(
     screen.getByRole("navigation", { name: "Softwarebereiche" }),
   ).toBeTruthy();
+});
+
+const writable = nativeBootstrap({ writesEnabled: true });
+const editorAction = {
+  id: "action",
+  appId: "editor",
+  deviceId: "device",
+  intent: "install",
+  state: "succeeded",
+  errorCode: null,
+  errorMessage: null,
+  createdAt: "2026-09-09",
+  updatedAt: "2026-09-09",
+} as const;
+
+it("accepts a new request for an application that a finished action installed before", async () => {
+  vi.mocked(native.act).mockResolvedValue(editorAction);
+  render(<App />);
+  await openReview();
+  fireEvent.click(screen.getByRole("button", { name: "Request installation" }));
+  await waitFor(() => expect(native.loadCatalog).toHaveBeenCalledTimes(2));
+  fireEvent.click(screen.getByRole("button", { name: /Back to overview/ }));
+  await openReview();
+  expect(
+    screen.getByRole<HTMLButtonElement>("button", {
+      name: "Request installation",
+    }).disabled,
+  ).toBe(false);
+});
+
+it("says that a reviewed application changed instead of only blocking the request", async () => {
+  const { result } = renderHook(() => useCatalog("en"));
+  await waitFor(() => expect(result.current.catalog.phase).toBe("ready"));
+  const review = (releasedVersionId: string) => (
+    <CatalogTask
+      task={{
+        application: availableApp("editor", "Editor", { releasedVersionId }),
+        deviceName: "PC",
+        submitted: false,
+        originatingView: "apps",
+        opener: document.body,
+      }}
+      catalog={result.current.catalog}
+      locale="en"
+      onBack={vi.fn()}
+      onReview={vi.fn()}
+      onSubmit={vi.fn()}
+    />
+  );
+  const { rerender } = render(review("release"));
+  const request = screen.getByRole<HTMLButtonElement>("button", {
+    name: "Request installation",
+  });
+  expect(request.disabled).toBe(false);
+  expect(screen.queryByRole("alert")).toBeNull();
+  rerender(review("withdrawn"));
+  expect(request.disabled).toBe(true);
+  expect(screen.getByRole("alert").textContent).toContain(
+    "This application changed",
+  );
+});
+
+it("returns from a failed request to the review", async () => {
+  vi.mocked(native.act).mockRejectedValue({ code: "OFFLINE" });
+  render(<App />);
+  await openReview();
+  fireEvent.click(screen.getByRole("button", { name: "Request installation" }));
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Connect to the internet",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  expect(
+    screen.getByRole("heading", { name: "Review installation" }),
+  ).toBeTruthy();
+  expect(native.act).toHaveBeenCalledTimes(1);
+});
+
+it("shows a running action by its status only, and lets the user fold it", async () => {
+  vi.mocked(native.action).mockResolvedValue({
+    ...editorAction,
+    state: "verifying",
+  });
+  vi.mocked(native.loadCatalog).mockResolvedValue(
+    catalogSnapshot(
+      [
+        availableApp("editor", "Editor", {
+          activeActionId: "action",
+          activeActionState: "verifying",
+        }),
+      ],
+      writable,
+    ),
+  );
+  render(<App />);
+  expect(await screen.findByText("Verifying installation")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Starting…" })).toBeNull();
+  const view = screen.getByRole("button", { name: "View" });
+  expect(view.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(view);
+  expect(view.getAttribute("aria-expanded")).toBe("false");
+});
+
+it("keeps the list itself out of the live regions", async () => {
+  render(<App />);
+  const card = await screen.findByRole("article", { name: "Editor" });
+  expect(card.parentElement?.hasAttribute("aria-live")).toBe(false);
 });

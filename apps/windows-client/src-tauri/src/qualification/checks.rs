@@ -1,7 +1,7 @@
 use crate::error::Error;
 use serde::{Deserialize, Serialize};
 
-pub(super) fn add_not_run_write_checks(checks: &mut Vec<QualificationCheck>) {
+pub(super) fn add_not_run_write_checks(checks: &mut Vec<QualificationCheck>, reason: &'static str) {
     for name in [
         "approved_install",
         "approved_update",
@@ -12,7 +12,7 @@ pub(super) fn add_not_run_write_checks(checks: &mut Vec<QualificationCheck>) {
         "cleanup",
         "uninstall_and_administrative_probes",
     ] {
-        checks.push(not_run(name, "outside the read_only profile"));
+        checks.push(not_run(name, reason));
     }
 }
 
@@ -62,4 +62,17 @@ pub struct QualificationCheck {
     pub name: String,
     pub status: CheckStatus,
     pub detail: String,
+}
+
+pub(super) fn fixture_check(
+    passed_check: bool,
+    name: &'static str,
+    success: &'static str,
+    failure: &'static str,
+) -> QualificationCheck {
+    if passed_check {
+        passed(name, success)
+    } else {
+        failed(name, failure)
+    }
 }

@@ -35,8 +35,10 @@ request twice by accident.
 *What to do:* don't try to request it again straight away. After about 15 minutes,
 click **Check status**. If the software was installed, Appport shows it as
 installed. If the service shows no request still in progress, Appport unlocks the
-application and you can request it again. If it stays locked, send the action ID
-shown on screen to your IT contact.
+application and you can request it again. If the service reports the request as
+carried out but the expected version doesn't appear on your PC, the application stays
+locked until a different version is released. If you can't wait for that, send the action
+ID shown on screen to your IT contact.
 
 **Long installations pause their status checks.** After about five minutes,
 Appport stops checking automatically and shows "Status checks paused."
@@ -48,7 +50,16 @@ Appport can't read, the list shows "Service unavailable" instead of the entries 
 could read. An installed application whose version Appport can't compare no longer
 causes this: Appport hides only that application and names it in its log.
 *What to do:* try again later, and send us a support bundle (see below). It tells us
-which entry caused it.
+which request failed and where in the answer the unreadable entry is.
+
+**You need to sign in once after this update.** Appport now stores your sign-in together
+with the server it belongs to and doesn't use a sign-in from an earlier version.
+
+**Some networks still make Appport say "You are offline."** Appport uses the proxy that
+is set by hand in Windows. It doesn't support proxy setup scripts, SOCKS proxies, a proxy
+that IT has set for the whole PC, proxies that ask for a password, or networks that
+inspect encrypted traffic with their own certificate.
+*What to do:* try another network, and tell us which kind of proxy your network uses.
 
 **Some support details are always empty.** On the **Support** page, "Relution last
 connection" and "Last MDM IP" always show "Not reported by Relution". This is a
@@ -56,7 +67,8 @@ known gap, not a problem with your PC.
 
 **Status checks can fail on a device with a very long request history.** Appport
 reads the device's whole request history from the service on each status check, up
-to 10,000 entries. A device with more than that can no longer confirm installs.
+to 10,000 entries. A device with more than that can no longer confirm installs or
+request new ones.
 We don't expect a device to get there during the alpha.
 *What to do:* if status checks fail on one device every time, send a support bundle.
 

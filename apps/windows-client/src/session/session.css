@@ -212,6 +212,7 @@
 
 .account-identity strong {
   font-size: var(--type-lead);
+  overflow-wrap: anywhere;
 }
 
 .account-identity p {

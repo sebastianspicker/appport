@@ -1,7 +1,7 @@
 use super::tests::ALL_STATES;
 use super::{
-    remote_actions_block, unknown_release_due, Action, Intent, RemoteAction, RemoteActionDetails,
-    State, Transition, UNKNOWN_RELEASE_AFTER_SECONDS,
+    remote_actions_block, request_trace, unknown_release_due, Action, Intent, RemoteAction,
+    RemoteActionDetails, RequestTrace, State, Transition, UNKNOWN_RELEASE_AFTER_SECONDS,
 };
 
 fn unknown_action(updated_at: i64) -> Action {
@@ -38,8 +38,18 @@ fn target_details() -> Option<RemoteActionDetails> {
     })
 }
 
-fn blocks(actions: &[RemoteAction], correlation: Option<&str>) -> bool {
-    remote_actions_block(actions, "app-1", "ver-1", Some("Pkg.Id"), correlation)
+fn blocks(actions: &[RemoteAction]) -> bool {
+    remote_actions_block(actions, "app-1", "ver-1", Some("Pkg.Id"))
+}
+
+/// The trace of an `unknown` action with this correlation, submitted after action `old`.
+fn trace(correlation: Option<&str>, actions: &[RemoteAction]) -> RequestTrace {
+    let action = Action {
+        baseline: "older,old".into(),
+        correlation: correlation.map(str::to_owned),
+        ..unknown_action(1)
+    };
+    request_trace(&action, actions)
 }
 
 #[test]
@@ -100,27 +110,45 @@ fn matching_active_remote_actions_block_and_terminal_ones_do_not() {
         ("CANCELLED", false),
     ] {
         let actions = [remote("other", state, target_details())];
-        assert_eq!(blocks(&actions, None), expected, "{state}");
+        assert_eq!(blocks(&actions), expected, "{state}");
     }
-    let executed = [remote("other", "EXECUTED", target_details())];
-    assert!(blocks(&executed, Some("other")));
     let other_app = Some(RemoteActionDetails {
         app_id: Some("app-2".into()),
         version_id: None,
         package_id: None,
     });
-    assert!(!blocks(&[remote("other", "PENDING", other_app)], None));
-    assert!(!blocks(&[], None));
+    assert!(!blocks(&[remote("other", "PENDING", other_app)]));
+    assert!(!blocks(&[]));
 }
 
 #[test]
-fn a_correlated_remote_action_blocks_even_without_details() {
-    let actions = [remote("remote-1", "PENDING", None)];
-    assert!(blocks(&actions, Some("remote-1")));
-    assert!(!blocks(&actions, Some("remote-2")));
-    assert!(!blocks(&actions, None));
-    assert!(!blocks(
-        &[remote("remote-1", "ERROR", None)],
-        Some("remote-1")
-    ));
+fn a_correlated_action_leaves_a_trace_even_without_details() {
+    let pending = [remote("remote-1", "PENDING", None)];
+    assert_eq!(trace(Some("remote-1"), &pending), RequestTrace::Active);
+    assert_eq!(trace(Some("remote-2"), &pending), RequestTrace::None);
+    assert_eq!(trace(None, &pending), RequestTrace::None);
+    let executed = [remote("remote-1", "EXECUTED", None)];
+    assert_eq!(trace(Some("remote-1"), &executed), RequestTrace::Executed);
+    let failed = [remote("remote-1", "ERROR", None)];
+    assert_eq!(trace(Some("remote-1"), &failed), RequestTrace::None);
+}
+
+#[test]
+fn a_new_executed_action_for_the_target_is_a_trace_of_the_request() {
+    let new = remote("new", "EXECUTED", target_details());
+    let old = remote("old", "EXECUTED", target_details());
+    assert_eq!(trace(None, &[old]), RequestTrace::None);
+    assert_eq!(trace(None, &[new]), RequestTrace::Executed);
+    // Also when the correlated action failed or is no longer listed.
+    let other = [
+        remote("remote-1", "ERROR", target_details()),
+        remote("new", "EXECUTED", target_details()),
+    ];
+    assert_eq!(trace(Some("remote-1"), &other), RequestTrace::Executed);
+    assert_eq!(trace(Some("remote-1"), &other[1..]), RequestTrace::Executed);
+    let both = [
+        remote("new", "EXECUTED", target_details()),
+        remote("newer", "PENDING", target_details()),
+    ];
+    assert_eq!(trace(None, &both), RequestTrace::Active);
 }

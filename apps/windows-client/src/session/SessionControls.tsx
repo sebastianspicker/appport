@@ -1,34 +1,42 @@
 import { useState } from "react";
 import { copyFor, type Locale } from "../i18n/copy";
-import type {
-  ClientProblem,
-  ConnectRequest,
-  NativeBootstrap,
-} from "../native-bridge/types";
+import type { NativeBootstrap } from "../native-bridge/types";
 import { AccountDialog } from "./AccountDialog";
-import { ConnectForm } from "./ConnectForm";
+import { ConnectForm, type ConnectHandler } from "./ConnectForm";
 import { PortalButton } from "./PortalButton";
+import { useSignOutRequest } from "./useSignOutRequest";
 
 export function SessionControls({
   bootstrap,
+  credentialLeft,
+  signedIn,
   locale,
-  problem,
   warning,
   onConnect,
   onOpenPortal,
   onSignOut,
 }: {
   bootstrap: NativeBootstrap | undefined;
+  /** The last sign-out could not delete the stored credential. */
+  credentialLeft: boolean;
   locale: Locale;
-  problem?: ClientProblem;
+  signedIn: boolean;
   warning?: string;
-  onConnect: (request: ConnectRequest) => Promise<void>;
+  onConnect: ConnectHandler;
   onOpenPortal: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }) {
   const copy = copyFor(locale);
   const [accountOpen, setAccountOpen] = useState(false);
   const [opener, setOpener] = useState<HTMLElement | null>(null);
+  if (!bootstrap && signedIn)
+    return (
+      <SignOutButton
+        label={copy.signOut}
+        busyLabel={copy.signingOut}
+        onSignOut={onSignOut}
+      />
+    );
   if (!bootstrap)
     return (
       <section className="connect-wrap" aria-labelledby="connect-title">
@@ -49,14 +57,16 @@ export function SessionControls({
         <div className="connect-panel">
           <h1 id="connect-title">{copy.signInTitle}</h1>
           <p>{copy.signInSummary}</p>
-          <ConnectForm
-            copy={copy}
-            locale={locale}
-            problem={problem}
-            onConnect={onConnect}
-          />
+          <ConnectForm copy={copy} locale={locale} onConnect={onConnect} />
           <PortalButton copy={copy} onOpen={onOpenPortal} />
           <small className="token-guidance">{copy.tokenGuidance}</small>
+          {credentialLeft && (
+            <SignOutButton
+              label={copy.signOut}
+              busyLabel={copy.signingOut}
+              onSignOut={onSignOut}
+            />
+          )}
         </div>
       </section>
     );
@@ -76,7 +86,6 @@ export function SessionControls({
         <AccountDialog
           bootstrap={bootstrap}
           locale={locale}
-          problem={problem}
           warning={warning}
           opener={opener}
           onClose={() => setAccountOpen(false)}
@@ -85,6 +94,30 @@ export function SessionControls({
           onSignOut={onSignOut}
         />
       )}
+    </div>
+  );
+}
+
+/** Without a catalog there is no account dialog, but the stored session must stay removable. */
+function SignOutButton({
+  label,
+  busyLabel,
+  onSignOut,
+}: {
+  label: string;
+  busyLabel: string;
+  onSignOut: () => Promise<void>;
+}) {
+  const { signOut, signingOut } = useSignOutRequest(onSignOut);
+  return (
+    <div className="session-controls">
+      <button
+        className="secondary account-button"
+        disabled={signingOut}
+        onClick={signOut}
+      >
+        {signingOut ? busyLabel : label}
+      </button>
     </div>
   );
 }

@@ -46,10 +46,10 @@ flowchart LR
     class desktop focus
 ```
 
-Everything inside the PC box is one MSI install for one user. The React UI never
+The MSI installs per machine; everything else inside the PC box belongs to one user. The React UI never
 talks to the network: the desktop WebView and browser demo both use a content
-security policy with `connect-src 'none'`, so the only way out is `native-bridge` →
-Tauri `invoke` → Rust. All product network requests come from native Rust and go to
+security policy with `connect-src 'none'`, and the client refuses to navigate away
+from its own origin, so the only way out is `native-bridge` → Tauri `invoke` → Rust. All product network requests come from native Rust and go to
 the single HTTPS Relution origin embedded during the build. The scheduled task
 starts the same executable as a separate, windowless process in background mode.
 That process opens the stored session, loads the catalog through `CatalogService`
@@ -79,9 +79,10 @@ Where in the code:
 | `apps/windows-client/src-tauri/src/domain` | Side-effect-free catalog, action, and device rules, and the support records (`support.rs`) shared by the support workflow, bundle archive, and wire |
 | `apps/windows-client/src-tauri/src/error.rs` | Typed native error (`kind` plus `detail`) carried from producer to decision; the kind, not the message text, selects wire codes and journal outcomes |
 | `apps/windows-client/src-tauri/src/infrastructure/relution` | Relution HTTP transport, pagination, limits, and DTO conversion; its `dto` module is private and its client returns domain values |
-| `apps/windows-client/src-tauri/src/infrastructure/windows` | Credentials, device discovery, scheduled tasks, notifications, protocol registration, the foreground singleton mutex, portal access, and support collection and archives |
+| `apps/windows-client/src-tauri/src/infrastructure/windows` | Credentials, device discovery, the proxy setting, scheduled tasks, notifications, protocol registration, the foreground singleton mutex, portal access, and support collection and archives |
 | `apps/windows-client/src-tauri/src/infrastructure/journal.rs` | Durable per-user action reservations and reconciliation state |
-| `apps/windows-client/src-tauri/src/qualification` | Installed candidate self-checks and live Relution tests |
+| `apps/windows-client/src-tauri/src/qualification` | Live Relution tests of a candidate |
+| `apps/windows-client/src-tauri/src/self_check.rs` | Self-checks of the installed candidate |
 | `apps/web-demo` | Independent browser demo with synthetic data |
 | `scripts/alpha-evidence` | Candidate artifact and configuration checks |
 
@@ -132,8 +133,8 @@ and qualification.
 Errors are typed. `Error` in `src/error.rs` carries an `ErrorKind` and a detail, and
 its `Display` renders the stable `<kind>: <detail>` message. The interface maps kinds
 to the wire codes `OFFLINE`, `SESSION_EXPIRED`, `AUTHORIZATION_DENIED`,
-`DEVICE_MATCH_FAILED`, `SERVER`, `SUPPORT`, and `UNKNOWN`; configuration errors map
-to `UNKNOWN`.
+`DEVICE_MATCH_FAILED`, `TOKEN_TOO_LONG`, `SERVER`, `SUPPORT`, and `UNKNOWN`; configuration
+errors map to `UNKNOWN`, and a missing Relution resource maps to `SERVER`.
 
 Relution DTOs are private to the adapter. `RelutionClient` returns domain values, so
 application code and qualification never see a DTO.
@@ -153,6 +154,10 @@ are compatibility contracts.
 
 ## Signing in and loading the catalog
 
+At start, the client loads the catalog for the stored session. If that fails for any
+reason other than a missing or expired session, it shows the problem with a retry,
+Support, and sign-out.
+
 The user enters a username and personal token in the masked sign-in form. Native
 code resolves exactly one active user in the embedded Relution organization, then
 stores the session in Windows Credential Manager as `Relution/Appport/v1`.
@@ -160,7 +165,9 @@ stores the session in Windows Credential Manager as `Relution/Appport/v1`.
 To build the catalog, Appport:
 
 1. collects stable identifiers for the local Windows device;
-2. finds exactly one active assigned Relution device that matches those identifiers;
+2. finds exactly one assigned Relution device, reported as compliant, noncompliant, or
+   inactive, that matches those identifiers. A record with this PC's hardware identifier
+   decides; only if there is none do serial number and name together count;
 3. loads supported, released applications and checks direct and recursive group
    `RELEASE` permissions;
 4. removes the application identified by `APPPORT_NATIVE_APP_UUID`; and
@@ -292,14 +299,18 @@ Steps 3–6 are the preflight. They change nothing remotely, and if a matching
 Relution action is already active the request is refused there. The local
 reservation in step 8 happens before the single POST in step 9. This means a crash
 between the two leaves a `Reserved` row, which the next start turns into `unknown`
-instead of sending again. From step 7 onwards the work runs detached, so closing the
-window cannot cancel a POST that is already being sent. The polling loop (steps
+instead of sending again. From step 7 onwards the work runs detached from the calling
+command, so reloading the page cannot cancel a POST that is already being sent. Closing
+the window ends the process and can cut it off; the next start then finds the
+`Reserved` row. If only the journal write after the POST fails, the row becomes `unknown`
+at once or at the next status check. The polling loop (steps
 13–17) stops at `unknown` too. From there the user can ask for one more check, which
 re-reads inventory.
 
 Where in the code:
 
-- [apps/windows-client/src/catalog/useActionWorkflow.ts](../apps/windows-client/src/catalog/useActionWorkflow.ts): starting (step 2) and polling (step 13) an action
+- [apps/windows-client/src/catalog/useActionStarter.ts](../apps/windows-client/src/catalog/useActionStarter.ts): starting an action (step 2)
+- [apps/windows-client/src/catalog/useActionPoller.ts](../apps/windows-client/src/catalog/useActionPoller.ts): polling an action (step 13)
 - [apps/windows-client/src-tauri/src/application/actions.rs](../apps/windows-client/src-tauri/src/application/actions.rs): `prepare_action`, `submit_action`, `get_action`
 - [apps/windows-client/src-tauri/src/infrastructure/relution/actions.rs](../apps/windows-client/src-tauri/src/infrastructure/relution/actions.rs): the deployment POST and device-action reads
 - [apps/windows-client/src-tauri/src/infrastructure/journal.rs](../apps/windows-client/src-tauri/src/infrastructure/journal.rs): `reserve`, `transition`, startup recovery
@@ -313,9 +324,13 @@ Each later status check of an `unknown` action re-reads inventory and records su
 when the exact package and target version are installed. Once the action has been
 unchanged for 15 minutes and Relution lists no matching or correlated action that
 would also block a new request, the action becomes `failed` with the code
-`UNKNOWN_RELEASED`, and the user can request the application again. While Relution
-lists a matching action as executed or in an unrecognized state, the action stays
-`unknown`, because a new request would be refused for the same reason.
+`UNKNOWN_RELEASED`, and the user can request the application again. The action stays
+`unknown` while Relution lists a matching action that is active or in an unrecognized
+state. It also stays `unknown` when Relution lists the correlated action, or any matching
+action that was not there before the request, as executed. Such an action is released only
+once Relution releases another version than the requested one, because a new request then
+targets that version. The 15 minutes follow the PC's clock: if it was ahead when the action was saved, the wait grows
+by that difference, up to one day.
 The journal's internal `Reserved` state is shown in the UI as `queued`.
 
 The states a journal action can go through:
@@ -325,7 +340,7 @@ stateDiagram-v2
     [*] --> Reserved: reserve
     Reserved --> Queued: POST accepted
     Reserved --> Failed: POST rejected
-    Reserved --> Unknown: POST unclear or app restarted
+    Reserved --> Unknown: POST unclear, result not saved, or app restarted
     state "Following Relution" as remote {
         Queued
         Sent
@@ -377,38 +392,45 @@ foreground singleton. After sign-in, it attempts to create a least-privilege,
 per-user scheduled check. A background run opens the stored session, loads the
 catalog, and notifies the user only about update keys it has not seen before. These
 keys are deterministic, opaque hashes of the application and version, stored in the
-current-user registry.
+current-user registry, which keeps the current keys and up to 500 in total. A run whose
+session was signed out or replaced meanwhile shows and stores nothing. Task Scheduler
+ends a run after ten minutes.
 
 ## Support bundles
 
-The Support view loads a bounded set of device and connection details on demand.
+The Support view loads a bounded set of device and connection details on demand. It
+also works when the catalog cannot be loaded: the device name, its status, and the
+counts are then absent, and the bundle carries the warning `catalog_unavailable`.
 After the user confirms the request for the current session, native code writes one
 size-limited ZIP to a fixed directory for the current user. Appport does not upload
 the ZIP. Credentials, raw Relution responses, inventory, the action journal, and
 user-selected paths are excluded.
 
 The bounded client log, which the ZIP includes, records each failed native command
-with a Unix timestamp, its error kind, and its fixed internal detail. Those details
-never contain tokens or response bodies, and the logger also redacts bearer and
-access-token values.
+with a Unix timestamp, its error kind, and its internal detail. For a failed Relution
+request, the detail names the method, the path without identifiers, and the status code
+or the position of the unreadable JSON value. Those details never contain tokens or
+response bodies, and the logger also redacts bearer and access-token values.
 
 ## Qualification utility
 
 `relution-appport-qualification` is a separate executable built from the same Rust
-crate. It uses the same catalog and action services as the desktop application and
-keeps its own journal. Tokens are read from masked console input.
+crate. It uses the same catalog and action services as the desktop application and the
+same journal file. In the write profile it also takes the desktop client's singleton, so
+the two cannot run together. Tokens are read from masked console input.
 
 The `read_only` profile checks expected denials and read behavior. The
 `write_qualification` profile also performs planned actions against disposable
-resources and verifies cleanup. Its report identifies the MSI, qualification
+resources. Cleanup is confirmed separately by an operator's report. The utility's report identifies the MSI, qualification
 utility, embedded configuration, and source revision by digest or fingerprint.
 
 ## Stored state
 
 - Relution stores remote identity, authorization, inventory, actions, and deployment
   state.
-- Windows Credential Manager stores the per-user session. Signing out removes the
-  local record; token revocation remains a Relution operation.
+- Windows Credential Manager stores the per-user session with the server and organization
+  it belongs to. A build for another one deletes the record instead of using it. Signing
+  out removes the local record; token revocation remains a Relution operation.
 - SQLite stores action recovery and correlation metadata. Tokens are never written
   to the journal.
 - The current-user registry stores scheduled-check and update-notification state.
@@ -424,7 +446,7 @@ redirects and request paths that would escape the embedded Relution origin.
 
 The Relution origin, organization UUID, Appport application UUID, qualification
 profile, write setting, diagnostics setting, and source revision are compile-time
-inputs. The Windows product is packaged as one MSI. The qualification utility is a
+inputs. The Windows product is packaged as one MSI with English dialogs. The qualification utility is a
 separate executable from the same Rust crate. Passing source checks, producing a
 candidate MSI, and completing tests against a Relution tenant are three distinct
 results.
@@ -445,7 +467,7 @@ flowchart LR
         pbuild["build: demo:verify"]
         pdeploy["deploy: GitHub Pages"]
     end
-    audit["security.yml: pnpm audit"]
+    audit["security.yml: pnpm audit, cargo audit"]
     trigger --> source
     trigger --> demo
     source -->|"needs, main only"| windows

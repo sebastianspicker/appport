@@ -1,7 +1,7 @@
 //! Synthetic HTTP evidence for deployment admission and sign-out races.
 
 use super::{
-    test_support::{blocked_sign_out, cancel_after_admission, signed_in_state},
+    test_support::{blocked_sign_out, cancel_after_admission, signed_in_state, HANG_LIMIT},
     DesktopService,
 };
 use crate::{
@@ -114,7 +114,7 @@ fn sign_out_during_preflight_finishes_without_a_reservation_or_post() {
         let read_state = Arc::clone(&state);
         let read = tokio::spawn(async move { read_state.request_deployment("app".into()).await });
         started.await.unwrap();
-        let outcome = tokio::time::timeout(Duration::from_secs(1), state.sign_out_current())
+        let outcome = tokio::time::timeout(HANG_LIMIT, state.sign_out_current())
             .await
             .unwrap();
         assert!(outcome.credential_removed);
@@ -166,7 +166,7 @@ fn dropping_an_admitted_waiter_preserves_one_post_and_durable_outcome() {
         release_preflight.send(()).unwrap();
         cancel_after_admission(&state, waiter).await;
         drop(session);
-        tokio::time::timeout(Duration::from_secs(1), post_started)
+        tokio::time::timeout(HANG_LIMIT, post_started)
             .await
             .unwrap()
             .unwrap();
@@ -215,7 +215,7 @@ fn sign_out_during_authentication_prevents_late_registration() {
         });
         started.await.unwrap();
         assert!(
-            tokio::time::timeout(Duration::from_secs(1), state.sign_out_current())
+            tokio::time::timeout(HANG_LIMIT, state.sign_out_current())
                 .await
                 .unwrap()
                 .credential_removed
@@ -238,7 +238,14 @@ fn sign_out_during_authentication_prevents_late_registration() {
 #[test]
 fn successful_sign_in_registration_precedes_sign_out_cleanup() {
     let fixture = JournalFixture::new();
-    let (base, _, server) = server(1, |_| {
+    let (base, _, server) = server(1, |request| {
+        // Pasted white space around the token never reaches Relution or the store.
+        let token = request.lines().find_map(|line| {
+            let (name, value) = line.split_once(':')?;
+            name.eq_ignore_ascii_case("x-user-access-token")
+                .then_some(value.trim_start())
+        });
+        assert_eq!(token, Some("synthetic"));
         Response::json(
             200,
             r#"{"results":[{"uuid":"user","name":"User","organizationUuid":"tenant","activated":true}]}"#,
@@ -250,7 +257,7 @@ fn successful_sign_in_registration_precedes_sign_out_cleanup() {
         let registered = Arc::clone(&order);
         assert!(
             state
-                .connect_token_with("User".into(), "synthetic".into(), move || {
+                .connect_token_with("User".into(), " synthetic\r\n".into(), move || {
                     registered.lock().unwrap().push("register");
                     true
                 })
@@ -274,7 +281,8 @@ fn successful_sign_in_registration_precedes_sign_out_cleanup() {
 fn sign_out_during_support_reads_does_not_publish_stale_consent() {
     let fixture = JournalFixture::new();
     let (collection, started, release) = pause();
-    let (base, _, server) = server(5, move |request| {
+    // Not joined: the sign-out ends the catalog load, whose last read may then never arrive.
+    let (base, _, _server) = server(5, move |request| {
         if request.contains("/permissions/RELEASE") {
             collection.wait();
         }
@@ -286,7 +294,7 @@ fn sign_out_during_support_reads_does_not_publish_stale_consent() {
         let details = tokio::spawn(async move { details_state.read_support_details().await });
         started.await.unwrap();
         assert!(
-            tokio::time::timeout(Duration::from_secs(1), state.sign_out_current())
+            tokio::time::timeout(HANG_LIMIT, state.sign_out_current())
                 .await
                 .unwrap()
                 .credential_removed
@@ -297,7 +305,6 @@ fn sign_out_during_support_reads_does_not_publish_stale_consent() {
         let current = session.generation();
         assert!(!session.consume_support_confirmation(current));
     });
-    server.join().unwrap();
 }
 
 #[test]

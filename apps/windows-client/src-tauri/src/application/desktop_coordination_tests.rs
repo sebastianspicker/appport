@@ -1,7 +1,7 @@
 //! Session races exercised through the same admission and archive workflow as IPC.
 
 use super::{
-    test_support::{blocked_sign_out, cancel_after_admission, signed_in_state},
+    test_support::{blocked_sign_out, cancel_after_admission, signed_in_state, HANG_LIMIT},
     DesktopService,
 };
 use crate::{
@@ -36,7 +36,7 @@ fn request() -> support::SupportBundleRequest {
         consent: true,
         created_at: "2026-09-06T00:00:00Z".into(),
         details: serde_json::from_str(r#"{"appVersion":"test","sourceRevision":"test","username":"User","deviceName":"Device","deviceStatus":"COMPLIANT","windowsDisplay":"test","manufacturer":null,"model":null,"smbiosSerial":null,"matchedRelutionLastIp":null,"matchedRelutionLastConnectionAt":null,"assignedEligibleCount":0,"availableCount":0,"updateCount":0}"#).unwrap(),
-        catalog_summary: support::SupportCatalogSummary { assigned_eligible_count: 0, available_count: 0, update_count: 0 },
+        catalog_summary: support::SupportCatalogSummary { assigned_eligible_count: None, available_count: None, update_count: None },
         network_summary: support_collectors::bounded_network_summary([]),
         collector_warnings: vec![],
         client_log: None,
@@ -71,7 +71,7 @@ fn archive_admission_survives_waiter_cancellation_before_session_recheck() {
         });
         cancel_after_admission(&state, waiter).await;
         drop(session);
-        tokio::time::timeout(Duration::from_secs(1), started)
+        tokio::time::timeout(HANG_LIMIT, started)
             .await
             .unwrap()
             .unwrap();

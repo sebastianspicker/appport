@@ -131,6 +131,7 @@ impl DesktopService {
         token: String,
         register: impl FnOnce() -> bool,
     ) -> Result<ConnectStarted, Error> {
+        let token = token.trim().to_owned();
         let operation = self.session.lock().await.begin_sign_in();
         let identity = self.client.connect(&username, &token).await?;
         let _transition = self.session_gate.transition().await;
@@ -216,21 +217,16 @@ impl DesktopService {
         Ok(result)
     }
 
-    pub(crate) async fn load_app_icon(
-        &self,
-        app_id: String,
-        catalog_revision: Option<String>,
-    ) -> Result<Option<String>, Error> {
+    pub(crate) async fn load_app_icon(&self, app_id: String) -> Result<Option<String>, Error> {
         let (token, _, user_uuid, generation) = self.generated_session_credential().await?;
         let result = self
             .catalog
-            .icon_for_revision(
+            .icon(
                 &token,
                 &user_uuid,
                 &app_id,
                 generation,
                 &platform::current_locale(),
-                catalog_revision.as_deref(),
             )
             .await?;
         self.ensure_session_generation(&user_uuid, generation)
@@ -345,7 +341,7 @@ impl DesktopService {
 
 /// Records a failed native command so the client log in a support bundle carries its detail.
 pub(crate) fn log_command_error(error: &Error) {
-    logging::write(format!("command failed: {error}"));
+    logging::write(format!("command failed: {}", error.log_text()));
 }
 
 /// Opens the fixed Relution origin embedded in this build.

@@ -4,7 +4,7 @@ import { useCatalog } from "../catalog/useCatalog";
 import { localeFor } from "../i18n/copy";
 import { native } from "../native-bridge/native";
 import { SessionControls } from "../session/SessionControls";
-import { useConnect, useSignOut } from "../session/useSession";
+import { useSession } from "../session/useSession";
 import { SupportPanel } from "../support/SupportPanel";
 
 export function App() {
@@ -13,10 +13,11 @@ export function App() {
     document.documentElement.lang = locale;
   }, [locale]);
   const { catalog, control } = useCatalog(locale);
-  const connect = useConnect(locale, control);
-  const signOut = useSignOut(locale, control);
-  const warning = signOut.signOutWarning ?? connect.backgroundCheckWarning;
-  const { bootstrap, phase } = catalog;
+  const { connect, credentialLeft, signOut, warning } = useSession(
+    locale,
+    control,
+  );
+  const { bootstrap } = catalog;
   return (
     <CatalogPage
       catalog={catalog}
@@ -25,25 +26,28 @@ export function App() {
       sessionControls={
         <SessionControls
           key={bootstrap ? "connected" : "signed-out"}
-          problem={phase === "ready" ? undefined : phase}
+          signedIn={catalog.signedIn === true}
           warning={warning}
           bootstrap={bootstrap}
+          credentialLeft={credentialLeft}
           locale={locale}
-          onConnect={connect.connect}
+          onConnect={connect}
           onOpenPortal={native.openRelutionPortal}
-          onSignOut={signOut.signOut}
+          onSignOut={signOut}
         />
       }
-      supportPanel={(active) =>
-        bootstrap ? (
-          <SupportPanel
-            key={catalog.iconSession}
-            bootstrap={bootstrap}
-            locale={locale}
-            active={active}
-          />
-        ) : null
-      }
+      supportPanel={(active) => (
+        <SupportPanel
+          key={catalog.iconSession}
+          identity={
+            bootstrap
+              ? `${bootstrap.user.displayName}\u0000${bootstrap.device.name}`
+              : ""
+          }
+          locale={locale}
+          active={active}
+        />
+      )}
     />
   );
 }

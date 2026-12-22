@@ -140,7 +140,6 @@ Windows integration and live Relution testing are covered in
 
 ## Documentation
 
-- [AppPort design proposal](output/pdf/hfmt-appport-design-draft.pdf): security basis, Relution comparison, illustrated workflows, and pilot acceptance ([editable source](reports/appport-design/README.txt))
 - [Architecture](docs/ARCHITECTURE.md): components and request flow
 - [Development](docs/DEVELOPMENT.md): setup, commands, and tests
 - [Configuration](docs/CONFIGURATION.md): build inputs, credentials, and diagnostics

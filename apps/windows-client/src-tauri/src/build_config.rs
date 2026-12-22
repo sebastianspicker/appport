@@ -117,6 +117,18 @@ fn is_placeholder_host(host: &str) -> bool {
         || host.ends_with(".example.test")
 }
 
+/// A candidate must be built from exactly the commit it names, without local changes.
+/// `head` and `status` are the outputs of `git rev-parse HEAD` and `git status --porcelain`.
+pub fn validate_checkout(revision: &str, head: &str, status: &str) -> Result<(), &'static str> {
+    if !head.trim().eq_ignore_ascii_case(revision) {
+        return Err("must be the commit that is checked out");
+    }
+    if !status.trim().is_empty() {
+        return Err("needs a checkout without local changes");
+    }
+    Ok(())
+}
+
 pub fn validate_uuid(value: &str) -> Result<(), &'static str> {
     let bytes = value.as_bytes();
     if bytes.len() != 36
@@ -147,8 +159,18 @@ pub fn validate_uuid(value: &str) -> Result<(), &'static str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        parse_exact_bool, validate_origin, validate_profile, validate_uuid, QualificationProfile,
+        parse_exact_bool, validate_checkout, validate_origin, validate_profile, validate_uuid,
+        QualificationProfile,
     };
+
+    #[test]
+    fn a_candidate_is_built_from_exactly_the_commit_it_names() {
+        let commit = "a".repeat(40);
+        assert!(validate_checkout(&commit, &format!("{commit}\n"), "").is_ok());
+        assert!(validate_checkout(&commit, &"b".repeat(40), "").is_err());
+        assert!(validate_checkout(&commit, &commit, " M src/lib.rs\n").is_err());
+        assert!(validate_checkout(&commit, "", "").is_err());
+    }
 
     #[test]
     fn profiles_are_exact_and_fail_closed() {

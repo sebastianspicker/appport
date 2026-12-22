@@ -30,6 +30,7 @@ fn registered_commands_match_the_shared_manifest() {
             "SESSION_EXPIRED",
             "AUTHORIZATION_DENIED",
             "DEVICE_MATCH_FAILED",
+            "TOKEN_TOO_LONG",
             "SERVER",
             "SUPPORT",
             "UNKNOWN",
@@ -73,6 +74,12 @@ fn every_error_kind_maps_to_its_public_code_and_unchanged_message() {
             "DEVICE_MATCH_FAILED",
             "device_match_failed: sample detail",
         ),
+        (
+            ErrorKind::TokenTooLong,
+            "TOKEN_TOO_LONG",
+            "token_too_long: sample detail",
+        ),
+        (ErrorKind::NotFound, "SERVER", "not_found: sample detail"),
         (ErrorKind::Server, "SERVER", "server: sample detail"),
         (ErrorKind::Support, "SUPPORT", "support: sample detail"),
         (

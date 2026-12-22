@@ -16,7 +16,7 @@ export function SupportConfirmationDialog({
   onConfirm: () => void;
   opener: HTMLElement | null;
 }) {
-  const dialogRef = useModalDialog(opener);
+  const dialogRef = useModalDialog(opener, onClose);
   return (
     <dialog
       ref={dialogRef}
@@ -31,7 +31,7 @@ export function SupportConfirmationDialog({
       <h2 id="support-confirmation-title">{copy.supportConfirmTitle}</h2>
       <SupportConfirmationDetails copy={copy} details={details} />
       <p id="support-confirmation-description" className="support-local-note">
-        {copy.supportConfirmDescription}
+        {copy.supportConfirmContents} {copy.supportConfirmDescription}
       </p>
       <div className="dialog-actions">
         <button autoFocus className="secondary" onClick={onClose}>

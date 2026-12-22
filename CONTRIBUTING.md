@@ -34,9 +34,9 @@ Mention any checks you could not run. Local tests cannot establish Windows
 installation or live Relution behavior.
 
 General source and demo CI runs automatically only for pull requests authored
-by `dependabot[bot]`, and can also be dispatched manually. JavaScript security
-audits run separately on pushes, all pull requests and a weekly schedule;
-Dependabot also monitors the Cargo lockfile. Windows qualification builds and
+by `dependabot[bot]`, and can also be dispatched manually. Security audits of the
+JavaScript packages and the Rust crates run separately on pushes, all pull requests and
+a weekly schedule; Dependabot also monitors both lockfiles. Windows qualification builds and
 Pages deployment require manual dispatch on `main`. Qualification still needs
 the approved environment inputs; a dependency PR does not authorize a build
 bound to a real tenant.
@@ -50,7 +50,7 @@ make them part of the publication surface and its checks.
 React features live beside their tests. Rust unit tests stay with their modules.
 
 The React interface imports Tauri only through `src/native-bridge`. When changing
-a native command, update its Rust handler and `invoke_handler()` entry, `COMMAND_NAMES`,
+a native command, update its Rust handler and `native_commands!` entry,
 `native-contract.json`, TypeScript bridge, `wire-fixtures.json` (when a payload
 shape changes), and contract tests together. Authorization, device matching, deployment,
 Windows integration, and persistent state belong in Rust.
@@ -65,8 +65,9 @@ The browser demo uses fictional data and its own code. Keep it independent of th
 desktop runtime, with no sign-in, credentials, saved browser state, or network
 client.
 
-For version changes, update the root and Windows-client package manifests, Cargo
-manifest and lockfile, Tauri configuration, and WiX version together.
+For version changes, update the root, Windows-client, and demo package manifests, Cargo
+manifest and lockfile, Tauri configuration, WiX version, and the artifact names in
+`.github/workflows/verify.yml` together.
 
 ## Testing with Relution
 

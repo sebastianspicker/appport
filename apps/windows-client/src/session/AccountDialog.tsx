@@ -1,18 +1,14 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { copyFor, type Locale } from "../i18n/copy";
-import type {
-  ClientProblem,
-  ConnectRequest,
-  NativeBootstrap,
-} from "../native-bridge/types";
+import type { NativeBootstrap } from "../native-bridge/types";
 import { useModalDialog } from "../ui/useModalDialog";
-import { ConnectForm } from "./ConnectForm";
+import { ConnectForm, type ConnectHandler } from "./ConnectForm";
 import { PortalButton } from "./PortalButton";
+import { useSignOutRequest } from "./useSignOutRequest";
 
 export function AccountDialog({
   bootstrap,
   locale,
-  problem,
   warning,
   opener,
   onClose,
@@ -22,33 +18,27 @@ export function AccountDialog({
 }: {
   bootstrap: NativeBootstrap;
   locale: Locale;
-  problem?: ClientProblem;
   warning?: string;
   opener: HTMLElement | null;
   onClose: () => void;
-  onConnect: (request: ConnectRequest) => Promise<void>;
+  onConnect: ConnectHandler;
   onOpenPortal: () => Promise<void>;
   onSignOut: () => Promise<void>;
 }) {
   const copy = copyFor(locale);
-  const dialogRef = useModalDialog(opener);
-  const pending = useRef(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [failed, setFailed] = useState(false);
-  async function signOut() {
-    if (pending.current) return;
-    pending.current = true;
-    setSigningOut(true);
-    setFailed(false);
+  const dialogRef = useModalDialog(opener, onClose);
+  const { failed, signOut, signingOut } = useSignOutRequest(onSignOut);
+  const [connecting, setConnecting] = useState(false);
+  // A closed dialog could not show why a new token was rejected.
+  const connect: ConnectHandler = async (request) => {
+    setConnecting(true);
     try {
-      await onSignOut();
-    } catch {
-      setFailed(true);
+      return await onConnect(request);
     } finally {
-      pending.current = false;
-      setSigningOut(false);
+      setConnecting(false);
     }
-  }
+  };
+  const busy = signingOut || connecting;
   return (
     <dialog
       ref={dialogRef}
@@ -56,7 +46,7 @@ export function AccountDialog({
       aria-labelledby="account-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (!signingOut) onClose();
+        if (!busy) onClose();
       }}
     >
       <header className="account-header">
@@ -64,7 +54,7 @@ export function AccountDialog({
         <button
           className="secondary"
           autoFocus
-          disabled={signingOut}
+          disabled={busy}
           onClick={onClose}
         >
           {copy.close}
@@ -85,8 +75,7 @@ export function AccountDialog({
           <ConnectForm
             copy={copy}
             locale={locale}
-            problem={problem}
-            onConnect={onConnect}
+            onConnect={connect}
             replacing
           />
         </details>
@@ -94,11 +83,7 @@ export function AccountDialog({
         <p className="token-guidance">{copy.tokenGuidance}</p>
       </fieldset>
       <div className="account-actions">
-        <button
-          className="secondary"
-          disabled={signingOut}
-          onClick={() => void signOut()}
-        >
+        <button className="secondary" disabled={signingOut} onClick={signOut}>
           {signingOut ? copy.signingOut : copy.signOut}
         </button>
       </div>

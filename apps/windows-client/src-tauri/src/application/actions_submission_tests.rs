@@ -12,6 +12,7 @@ use crate::{
     infrastructure::{
         journal::ActionJournal,
         relution::{RelutionClient, RelutionConfig},
+        test_listener::accept_before,
     },
 };
 use std::{
@@ -27,7 +28,17 @@ enum Reply {
     Stall,
 }
 
-fn client(base: url::Url) -> Arc<RelutionClient> {
+impl Reply {
+    /// Only the stalled reply may run into the timeout; a slow test machine must not.
+    fn client_timeout(&self) -> Duration {
+        match self {
+            Self::Status(..) => Duration::from_secs(30),
+            Self::Stall => Duration::from_secs(1),
+        }
+    }
+}
+
+fn client(base: url::Url, timeout: Duration) -> Arc<RelutionClient> {
     Arc::new(
         RelutionClient::with_timeout(
             RelutionConfig {
@@ -36,7 +47,8 @@ fn client(base: url::Url) -> Arc<RelutionClient> {
                 native_app_uuid: "native".into(),
                 writes_enabled: true,
             },
-            Duration::from_millis(200),
+            None,
+            timeout,
         )
         .expect("client"),
     )
@@ -75,7 +87,10 @@ fn single_post_server(reply: Reply) -> (url::Url, thread::JoinHandle<usize>) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind mock server");
     let address = listener.local_addr().expect("mock address");
     let handle = thread::spawn(move || {
-        let (mut stream, _) = listener.accept().expect("deployment request");
+        let Some(mut stream) = accept_before(&listener, Instant::now() + Duration::from_secs(30))
+        else {
+            return 0;
+        };
         let mut request = [0_u8; 16 * 1024];
         let bytes = stream.read(&mut request).expect("read deployment request");
         assert!(std::str::from_utf8(&request[..bytes])
@@ -88,19 +103,16 @@ fn single_post_server(reply: Reply) -> (url::Url, thread::JoinHandle<usize>) {
                 body.len()
             )
             .expect("write deployment response"),
-            Reply::Stall => thread::sleep(Duration::from_millis(600)),
+            // The client closes the connection when its timeout expires.
+            Reply::Stall => {
+                let _ = stream.read(&mut request);
+            }
         }
         drop(stream);
-        listener
-            .set_nonblocking(true)
-            .expect("nonblocking listener");
+        let grace_period = Instant::now() + Duration::from_millis(300);
         let mut connections = 1;
-        let deadline = Instant::now() + Duration::from_millis(300);
-        while Instant::now() < deadline {
-            if listener.accept().is_ok() {
-                connections += 1;
-            }
-            thread::sleep(Duration::from_millis(10));
+        while accept_before(&listener, grace_period).is_some() {
+            connections += 1;
         }
         connections
     });
@@ -114,7 +126,10 @@ fn single_post_server(reply: Reply) -> (url::Url, thread::JoinHandle<usize>) {
 fn only_refusals_before_processing_reject_a_submission() {
     let _environment = journal_environment();
     let _sandbox = JournalSandbox::new();
-    let client = client(url::Url::parse("http://127.0.0.1:9/").expect("unused URL"));
+    let client = client(
+        url::Url::parse("http://127.0.0.1:9/").expect("unused URL"),
+        Duration::from_secs(1),
+    );
     let service = service(&client);
     for (index, kind) in ErrorKind::ALL.into_iter().enumerate() {
         let id = format!("action-{index}");
@@ -166,8 +181,9 @@ fn a_single_failed_deployment_post_is_classified_by_kind_and_never_retried() {
         ),
     ];
     for (index, (reply, kind, state)) in cases.into_iter().enumerate() {
+        let timeout = reply.client_timeout();
         let (base, server) = single_post_server(reply);
-        let client = client(base);
+        let client = client(base, timeout);
         let service = service(&client);
         let id = format!("action-{index}");
         reserve(&id, &format!("app-{index}"));
@@ -186,30 +202,62 @@ fn a_single_failed_deployment_post_is_classified_by_kind_and_never_retried() {
     }
 }
 
-#[test]
-fn a_journal_write_failure_after_an_accepted_post_leaves_the_action_unknown() {
-    let _environment = journal_environment();
-    let _sandbox = JournalSandbox::new();
-    let client = client(url::Url::parse("http://127.0.0.1:9/").expect("unused URL"));
-    let service = service(&client);
-    reserve("action", "app");
+/// Makes every journal update that matches the condition fail, as a full disk would.
+fn fail_updates_when(condition: &str) {
     let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").expect("sandbox"))
         .join("Relution")
         .join("Appport")
         .join("actions.sqlite3");
-    let connection = rusqlite::Connection::open(path).expect("journal file");
-    connection
-        .execute_batch(
-            "CREATE TRIGGER fail_accept BEFORE UPDATE ON actions WHEN NEW.state='queued'
-             BEGIN SELECT RAISE(ABORT, 'injected'); END",
-        )
+    rusqlite::Connection::open(path)
+        .expect("journal file")
+        .execute_batch(&format!(
+            "CREATE TRIGGER fail_update BEFORE UPDATE ON actions WHEN {condition}
+             BEGIN SELECT RAISE(ABORT, 'injected'); END"
+        ))
         .expect("trigger");
+}
 
-    let result = run(service.settle_submission("action", Ok(DeploymentResponse::Accepted)));
+fn offline_service() -> ActionService {
+    service(&client(
+        url::Url::parse("http://127.0.0.1:9/").expect("unused URL"),
+        Duration::from_secs(1),
+    ))
+}
 
-    assert!(result.is_err());
+#[test]
+fn a_journal_write_failure_after_an_accepted_post_is_reported_as_unknown() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    let service = offline_service();
+    reserve("action", "app");
+    fail_updates_when("NEW.state='queued'");
+    run(service.settle_submission("action", Ok(DeploymentResponse::Accepted)))
+        .expect("the saved unknown action is the result");
     assert_eq!(
         saved("action"),
         (State::Unknown, Some("SUBMISSION_UNCERTAIN".into()))
     );
+}
+
+#[test]
+fn a_submission_that_cannot_be_saved_at_all_is_an_error() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    let service = offline_service();
+    reserve("action", "app");
+    fail_updates_when("1");
+    assert!(run(service.settle_submission("action", Ok(DeploymentResponse::Accepted))).is_err());
+    assert_eq!(saved("action").0, State::Reserved);
+}
+
+#[test]
+fn a_recorded_refusal_stays_an_error() {
+    let _environment = journal_environment();
+    let _sandbox = JournalSandbox::new();
+    let service = offline_service();
+    reserve("action", "app");
+    let refusal = Error::authorization("refused");
+    let result = run(service.settle_submission("action", Err(refusal.clone())));
+    assert_eq!(result.unwrap_err(), refusal);
+    assert_eq!(saved("action").0, State::Failed);
 }

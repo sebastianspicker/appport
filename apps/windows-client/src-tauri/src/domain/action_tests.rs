@@ -351,10 +351,10 @@ fn request_intent_install_update_or_refusal() {
         request_intent(&catalog_app(Some("ver-1"), AppInstallState::Available)),
         refused
     );
-    // characterization: current behavior (an update state without an installed version installs)
+    // Inventory can know the installed version by its label only; it is still an update.
     assert_eq!(
         request_intent(&catalog_app(None, AppInstallState::UpdateAvailable)),
-        Ok(Intent::Install)
+        Ok(Intent::Update)
     );
     // characterization: current behavior (installed version ids compare case-sensitively here)
     assert_eq!(

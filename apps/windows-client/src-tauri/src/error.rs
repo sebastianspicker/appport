@@ -9,6 +9,8 @@ pub(crate) enum ErrorKind {
     SessionExpired,
     Authorization,
     DeviceMatchFailed,
+    TokenTooLong,
+    NotFound,
     Server,
     Support,
     Configuration,
@@ -17,11 +19,13 @@ pub(crate) enum ErrorKind {
 
 impl ErrorKind {
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 8] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Offline,
         Self::SessionExpired,
         Self::Authorization,
         Self::DeviceMatchFailed,
+        Self::TokenTooLong,
+        Self::NotFound,
         Self::Server,
         Self::Support,
         Self::Configuration,
@@ -34,6 +38,8 @@ impl ErrorKind {
             Self::SessionExpired => "session-expired",
             Self::Authorization => "authorization",
             Self::DeviceMatchFailed => "device_match_failed",
+            Self::TokenTooLong => "token_too_long",
+            Self::NotFound => "not_found",
             Self::Server => "server",
             Self::Support => "support",
             Self::Configuration => "configuration",
@@ -72,6 +78,14 @@ impl Error {
         Self::new(ErrorKind::DeviceMatchFailed, detail)
     }
 
+    pub(crate) fn token_too_long(detail: impl Into<String>) -> Self {
+        Self::new(ErrorKind::TokenTooLong, detail)
+    }
+
+    pub(crate) fn not_found(detail: impl Into<String>) -> Self {
+        Self::new(ErrorKind::NotFound, detail)
+    }
+
     pub(crate) fn server(detail: impl Into<String>) -> Self {
         Self::new(ErrorKind::Server, detail)
     }
@@ -90,6 +104,15 @@ impl Error {
 
     pub(crate) fn kind(&self) -> ErrorKind {
         self.kind
+    }
+
+    /// The text for the client log. A support bundle drops every line that contains
+    /// `authorization:`, like the HTTP header, so a refused permission has its own name there.
+    pub(crate) fn log_text(&self) -> String {
+        match self.kind {
+            ErrorKind::Authorization => format!("permission-denied: {}", self.detail),
+            _ => self.to_string(),
+        }
     }
 }
 
@@ -115,6 +138,8 @@ mod tests {
                 "session-expired: detail",
                 "authorization: detail",
                 "device_match_failed: detail",
+                "token_too_long: detail",
+                "not_found: detail",
                 "server: detail",
                 "support: detail",
                 "configuration: detail",

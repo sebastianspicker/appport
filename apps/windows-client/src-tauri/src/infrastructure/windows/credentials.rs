@@ -2,9 +2,24 @@
 
 use crate::error::Error;
 
+/// Version 1 records did not name their server, so they are not accepted any more.
+const RECORD_VERSION: u8 = 2;
+
+/// Windows stores no larger generic credential (`CRED_MAX_CREDENTIAL_BLOB_SIZE`).
+const MAX_RECORD_BYTES: usize = 2560;
+
+#[cfg(windows)]
+const _: () = assert!(
+    MAX_RECORD_BYTES
+        == windows::Win32::Security::Credentials::CRED_MAX_CREDENTIAL_BLOB_SIZE as usize
+);
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct CredentialRecord {
     version: u8,
+    /// Where the token belongs. A build for another server must never send it there.
+    server: String,
+    organization_uuid: String,
     access_token: String,
     username: String,
     user_uuid: String,
@@ -16,19 +31,27 @@ impl CredentialRecord {
         username: String,
         user_uuid: String,
     ) -> Result<Self, Error> {
-        if access_token.is_empty()
-            || access_token.len() > 4096
-            || username.is_empty()
-            || user_uuid.is_empty()
-        {
+        if access_token.is_empty() || username.is_empty() || user_uuid.is_empty() {
             return Err(Error::unknown("invalid Relution credential"));
         }
-        Ok(Self {
-            version: 1,
+        let record = Self {
+            version: RECORD_VERSION,
+            server: embedded_server().into(),
+            organization_uuid: embedded_organization().into(),
             access_token,
             username,
             user_uuid,
-        })
+        };
+        if record.to_bytes()?.len() > MAX_RECORD_BYTES {
+            return Err(Error::token_too_long(
+                "Windows Credential Manager cannot store this session",
+            ));
+        }
+        Ok(record)
+    }
+
+    fn to_bytes(&self) -> Result<Vec<u8>, Error> {
+        serde_json::to_vec(self).map_err(|_| Error::unknown("invalid Relution credential"))
     }
 
     pub(crate) fn snapshot(&self) -> (String, String, String) {
@@ -48,6 +71,14 @@ impl CredentialRecord {
     }
 }
 
+fn embedded_server() -> &'static str {
+    option_env!("APPPORT_RELUTION_API_BASE_URL").unwrap_or_default()
+}
+
+fn embedded_organization() -> &'static str {
+    option_env!("APPPORT_RELUTION_ORGANIZATION_UUID").unwrap_or_default()
+}
+
 fn migration_result(
     current_bytes: Option<&[u8]>,
     obsolete_present: bool,
@@ -55,7 +86,9 @@ fn migration_result(
     let current = current_bytes
         .and_then(|value| serde_json::from_slice::<CredentialRecord>(value).ok())
         .filter(|value| {
-            value.version == 1
+            value.version == RECORD_VERSION
+                && value.server == embedded_server()
+                && value.organization_uuid == embedded_organization()
                 && !value.access_token.is_empty()
                 && !value.username.is_empty()
                 && !value.user_uuid.is_empty()
@@ -206,14 +239,16 @@ pub(crate) fn load() -> Option<CredentialRecord> {
     if remove_obsolete {
         let _ = delete(&obsolete_target);
     }
+    // Nobody could sign out of a record that this build does not accept.
+    if current.is_none() && current_bytes.is_some() {
+        let _ = delete(TARGET);
+    }
     current
 }
 
 #[cfg(windows)]
 pub(crate) fn save(value: &CredentialRecord) -> Result<(), Error> {
-    let bytes =
-        serde_json::to_vec(value).map_err(|_| Error::unknown("invalid Relution credential"))?;
-    write(TARGET, bytes)
+    write(TARGET, value.to_bytes()?)
 }
 
 #[cfg(windows)]
@@ -263,9 +298,55 @@ pub(crate) fn qualification_credential_self_check() -> Result<(), Error> {
     Err(Error::unknown("Windows Credential Manager is unavailable"))
 }
 
-#[cfg(all(test, windows))]
-mod windows_tests {
-    use super::{migration_result, CredentialRecord};
+#[cfg(test)]
+mod record_tests {
+    use super::{migration_result, CredentialRecord, MAX_RECORD_BYTES};
+    use crate::error::ErrorKind;
+
+    #[test]
+    fn a_session_that_windows_cannot_store_is_refused_with_its_own_error() {
+        let record =
+            |length: usize| CredentialRecord::new("t".repeat(length), "user".into(), "uuid".into());
+        let around_the_token = record(1).unwrap().to_bytes().unwrap().len() - 1;
+        let longest = MAX_RECORD_BYTES - around_the_token;
+        assert_eq!(
+            record(longest).unwrap().to_bytes().unwrap().len(),
+            MAX_RECORD_BYTES
+        );
+        assert_eq!(
+            record(longest + 1).unwrap_err().kind(),
+            ErrorKind::TokenTooLong
+        );
+    }
+
+    #[test]
+    fn a_token_is_accepted_only_for_the_server_and_organization_of_this_build() {
+        let record = CredentialRecord::new("token".into(), "user".into(), "uuid".into()).unwrap();
+        let accepted = |record: &CredentialRecord| {
+            let bytes = serde_json::to_vec(record).unwrap();
+            migration_result(Some(&bytes), false).0.is_some()
+        };
+        assert!(accepted(&record));
+        for other in [
+            CredentialRecord {
+                server: "https://other.example".into(),
+                ..record.clone()
+            },
+            CredentialRecord {
+                organization_uuid: "30000000-0000-4000-8000-000000000003".into(),
+                ..record.clone()
+            },
+            CredentialRecord {
+                version: 1,
+                ..record
+            },
+        ] {
+            assert!(!accepted(&other));
+        }
+        let earlier =
+            br#"{"version":1,"access_token":"token","username":"user","user_uuid":"uuid"}"#;
+        assert_eq!(migration_result(Some(earlier), false), (None, false));
+    }
 
     #[test]
     fn credential_manager_migration_never_accepts_the_obsolete_bearer() {

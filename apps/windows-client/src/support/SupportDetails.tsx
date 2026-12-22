@@ -21,7 +21,7 @@ function supportDetailRows(copy: Copy, details: SupportDetails) {
   const unavailable = copy.notAvailable;
   const notReported = copy.notReportedByRelution;
   return [
-    [copy.supportDeviceName, details.deviceName],
+    [copy.supportDeviceName, availableOr(details.deviceName, unavailable)],
     [copy.supportUsername, details.username],
     [copy.supportWindows, windowsDisplay(details.windowsDisplay, unavailable)],
     [copy.supportManufacturer, availableOr(details.manufacturer, unavailable)],
@@ -35,17 +35,23 @@ function supportDetailRows(copy: Copy, details: SupportDetails) {
       copy.supportRelutionIp,
       availableOr(details.matchedRelutionLastIp, notReported),
     ],
-    [copy.supportDeviceStatus, details.deviceStatus],
+    [copy.supportDeviceStatus, availableOr(details.deviceStatus, unavailable)],
     [copy.supportAppVersion, details.appVersion],
     [copy.supportSourceRevision, details.sourceRevision],
-    [copy.supportAssignedCount, String(details.assignedEligibleCount)],
-    [copy.supportAvailableCount, String(details.availableCount)],
-    [copy.supportUpdateCount, String(details.updateCount)],
+    [
+      copy.supportAssignedCount,
+      availableOr(details.assignedEligibleCount, unavailable),
+    ],
+    [
+      copy.supportAvailableCount,
+      availableOr(details.availableCount, unavailable),
+    ],
+    [copy.supportUpdateCount, availableOr(details.updateCount, unavailable)],
   ].map(([label, value]) => ({ label, value }));
 }
 
-function availableOr(value: string | null, fallback: string) {
-  return value ?? fallback;
+function availableOr(value: string | number | null, fallback: string) {
+  return String(value ?? fallback);
 }
 
 function windowsDisplay(value: string, unavailable: string) {
@@ -62,7 +68,10 @@ export function SupportConfirmationDetails({
   return (
     <dl>
       <Detail label={copy.supportUsername} value={details.username} />
-      <Detail label={copy.supportDeviceName} value={details.deviceName} />
+      <Detail
+        label={copy.supportDeviceName}
+        value={details.deviceName ?? copy.notAvailable}
+      />
       <Detail
         label={copy.supportSerial}
         value={details.smbiosSerial ?? copy.notAvailable}
@@ -78,20 +87,9 @@ export function SupportConfirmationDetails({
 export function formatSupportDetails(copy: Copy, details: SupportDetails) {
   return [
     `Appport ${copy.support}:`,
-    `${copy.supportUsername}: ${details.username}`,
-    `${copy.supportDeviceName}: ${details.deviceName}`,
-    `${copy.supportWindows}: ${windowsDisplay(details.windowsDisplay, copy.notAvailable)}`,
-    `${copy.supportManufacturer}: ${details.manufacturer ?? copy.notAvailable}`,
-    `${copy.supportModel}: ${details.model ?? copy.notAvailable}`,
-    `${copy.supportSerial}: ${details.smbiosSerial ?? copy.notAvailable}`,
-    `${copy.supportRelutionConnection}: ${details.matchedRelutionLastConnectionAt ?? copy.notReportedByRelution}`,
-    `${copy.supportRelutionIp}: ${details.matchedRelutionLastIp ?? copy.notReportedByRelution}`,
-    `${copy.supportDeviceStatus}: ${details.deviceStatus}`,
-    `${copy.supportAppVersion}: ${details.appVersion}`,
-    `${copy.supportSourceRevision}: ${details.sourceRevision}`,
-    `${copy.supportAssignedCount}: ${details.assignedEligibleCount}`,
-    `${copy.supportAvailableCount}: ${details.availableCount}`,
-    `${copy.supportUpdateCount}: ${details.updateCount}`,
+    ...supportDetailRows(copy, details).map(
+      ({ label, value }) => `${label}: ${value}`,
+    ),
   ].join("\n");
 }
 

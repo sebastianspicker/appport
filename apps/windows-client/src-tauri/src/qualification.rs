@@ -2,6 +2,7 @@
 //! Credentials are caller-owned, never serializable, and never included in reports.
 
 mod checks;
+mod denials;
 mod plan;
 mod read;
 mod report;
@@ -13,6 +14,7 @@ use crate::{
     infrastructure::{
         journal::ActionJournal,
         relution::{RelutionClient, RelutionConfig},
+        windows::proxy,
     },
 };
 use checks::{add_not_run_write_checks, failed, passed};
@@ -114,7 +116,7 @@ async fn run_configured(
         "profile_matches_write_flag",
         "embedded profile is consistent",
     ));
-    let client = match RelutionClient::new(config) {
+    let client = match RelutionClient::new(config, proxy::from_settings()) {
         Ok(client) => Arc::new(client),
         Err(_) => {
             checks.push(failed(
@@ -213,7 +215,7 @@ fn run_read_only_profile(
             "write plan is not accepted by the read_only profile",
         ));
     } else {
-        add_not_run_write_checks(checks);
+        add_not_run_write_checks(checks, "outside the read_only profile");
     }
     None
 }
@@ -251,7 +253,7 @@ async fn run_write_profile(
             "write_preconditions",
             "read, device, and isolation prerequisites did not pass",
         ));
-        add_not_run_write_checks(checks);
+        add_not_run_write_checks(checks, "write prerequisites did not pass");
     }
     Some(fingerprint)
 }

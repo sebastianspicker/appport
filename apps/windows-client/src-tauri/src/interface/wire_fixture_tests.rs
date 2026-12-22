@@ -2,7 +2,7 @@
 
 use super::{native_error, wire, NativeError};
 use crate::{
-    application::desktop,
+    application::{catalog::LoadedCatalog, desktop},
     domain::{action, catalog, support},
     error::Error,
 };
@@ -79,17 +79,17 @@ fn support_details(full: bool) -> support::SupportDetails {
         app_version: "1.0.0".into(),
         source_revision: "0123456789abcdef".into(),
         username: "ada".into(),
-        device_name: "WIN-DEVICE-01".into(),
-        device_status: "COMPLIANT".into(),
+        device_name: text("WIN-DEVICE-01"),
+        device_status: text("COMPLIANT"),
         windows_display: "Windows 11 Pro 24H2".into(),
         manufacturer: text("Example Corp"),
         model: text("Example Model"),
         smbios_serial: text("SN-0001"),
         matched_relution_last_ip: text("192.0.2.10"),
         matched_relution_last_connection_at: text("2026-01-01T00:00:00Z"),
-        assigned_eligible_count: if full { 3 } else { 0 },
-        available_count: if full { 2 } else { 0 },
-        update_count: u32::from(full),
+        assigned_eligible_count: full.then_some(3),
+        available_count: full.then_some(2),
+        update_count: full.then_some(1),
     }
 }
 
@@ -128,12 +128,12 @@ fn simple_responses_match_the_golden_payloads() {
         "ConnectStarted",
     );
     assert_wire(
-        wire::SignOutOutcome {
+        wire::SignOutOutcome::from(desktop::SignOutOutcome {
             token_revocation_required: true,
             credential_removed: true,
             scheduled_task_removed: false,
             notification_state_cleared: true,
-        },
+        }),
         "SignOutOutcome",
     );
     assert_wire(
@@ -146,18 +146,41 @@ fn simple_responses_match_the_golden_payloads() {
     );
 }
 
+/// The golden payload has equal flags, so this finds two that are swapped.
+#[test]
+fn each_sign_out_flag_keeps_its_own_name() {
+    let names = [
+        "tokenRevocationRequired",
+        "credentialRemoved",
+        "scheduledTaskRemoved",
+        "notificationStateCleared",
+    ];
+    for (index, name) in names.iter().enumerate() {
+        let outcome = wire::SignOutOutcome::from(desktop::SignOutOutcome {
+            token_revocation_required: index == 0,
+            credential_removed: index == 1,
+            scheduled_task_removed: index == 2,
+            notification_state_cleared: index == 3,
+        });
+        let value = serde_json::to_value(outcome).unwrap();
+        for other in names {
+            assert_eq!(value[other], other == *name, "{name} -> {other}");
+        }
+    }
+}
+
 #[test]
 fn catalog_responses_match_the_golden_payloads() {
     let app: wire::AvailableApp = domain_app().into();
-    assert_wire(app.clone(), "AvailableApp");
+    assert_wire(app, "AvailableApp");
     let bootstrap: wire::NativeBootstrap = domain_bootstrap().into();
     assert_wire(bootstrap, "NativeBootstrap");
     assert_wire(
-        wire::CatalogSnapshot {
-            bootstrap: domain_bootstrap().into(),
-            apps: vec![app],
-            catalog_revision: "opaque-revision".into(),
-        },
+        wire::CatalogSnapshot::from(LoadedCatalog {
+            bootstrap: domain_bootstrap(),
+            rows: vec![domain_app()],
+            revision: "opaque-revision".into(),
+        }),
         "CatalogSnapshot",
     );
 }
@@ -190,6 +213,25 @@ fn support_details_match_the_golden_payloads() {
     );
 }
 
+/// The sorted wire names of an enum. A new variant does not compile until it is listed here, and
+/// then fails until the fixtures have it.
+macro_rules! every_variant {
+    ($kind:ident: $($variant:ident),+) => {{
+        let _exhaustive = |value: wire::$kind| match value {
+            $(wire::$kind::$variant => (),)+
+        };
+        let mut names = vec![$(
+            serde_json::to_value(wire::$kind::$variant)
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .to_owned()
+        ),+];
+        names.sort();
+        names
+    }};
+}
+
 #[test]
 fn variant_fixtures_round_trip_and_cover_every_enum_value() {
     assert_round_trip::<Vec<wire::AvailableApp>>("AvailableAppVariants");
@@ -209,25 +251,21 @@ fn variant_fixtures_round_trip_and_cover_every_enum_value() {
     };
     assert_eq!(
         seen(&apps, "source"),
-        ["windows_exe", "windows_msi", "winget"]
+        every_variant!(AppSource: Winget, WindowsMsi, WindowsExe)
     );
     assert_eq!(
         seen(&apps, "installState"),
-        ["available", "update_available"]
+        every_variant!(AppInstallState: Available, UpdateAvailable)
     );
-    let action_states = [
-        "cancelled",
-        "deferred",
-        "failed",
-        "queued",
-        "sent",
-        "succeeded",
-        "unknown",
-        "verifying",
-    ];
+    let action_states = every_variant!(
+        ActionState: Queued, Sent, Deferred, Verifying, Succeeded, Failed, Cancelled, Unknown
+    );
     assert_eq!(seen(&apps, "activeActionState"), action_states);
     assert_eq!(seen(&actions, "state"), action_states);
-    assert_eq!(seen(&actions, "intent"), ["install", "update"]);
+    assert_eq!(
+        seen(&actions, "intent"),
+        every_variant!(ActionIntent: Install, Update)
+    );
     assert!(apps
         .as_array()
         .unwrap()
@@ -244,6 +282,7 @@ fn native_errors_match_the_golden_payloads() {
         Error::device_match_failed(
             "device evidence did not identify exactly one assigned Windows device",
         ),
+        Error::token_too_long("Windows cannot store this sign-in"),
         Error::server("unexpected response"),
         Error::support("unable to create support bundle"),
         Error::unknown("something else"),

@@ -9,6 +9,7 @@ export const text = {
     clearFilters: "Clear filters",
     resultCount: "{count} application",
     resultsCount: "{count} applications",
+    filteredResultCount: "{count} of 1 application",
     filteredResultsCount: "{count} of {total} applications",
     skipToContent: "Skip to content",
     forThisDevice: "For this device",
@@ -43,6 +44,7 @@ export const text = {
     actionSucceeded: "Succeeded",
     actionFailed: "Failed",
     actionCancelled: "Cancelled",
+    actionUnknown: "Result unknown",
     currentDevice: "Current device only",
     forDevice: "For this device",
     signIn: "Sign in",
@@ -66,6 +68,10 @@ export const text = {
     ],
     offline: ["You are offline", "Connect to the internet and try again."],
     sessionExpired: ["Your session expired", "Sign in again to continue."],
+    signInRejected: [
+      "Sign-in was rejected",
+      "Check the username and the token, then try again.",
+    ],
     authorizationDenied: [
       "Access is not authorized",
       "Your account or token lacks required Relution access. Contact the Relution administrator.",
@@ -73,6 +79,10 @@ export const text = {
     deviceFailed: [
       "This device is not assigned",
       "Use the device assigned to your account or contact support.",
+    ],
+    tokenTooLong: [
+      "This token is too long",
+      "Windows can store a token of at most about 2,300 characters. Create a new token in Relution. If it is too long as well, contact support.",
     ],
     server: [
       "Service unavailable",
@@ -96,7 +106,9 @@ export const text = {
     starting: "Starting…",
     status: "Status",
     polling: "Checking action status:",
-    pollingPaused: "Status checks paused. Resume with this action ID:",
+    pollingPaused: "Status checks paused. Action ID:",
+    actionId: "Action ID",
+    stillUnknown: "Checked at {time}: the result is still unknown.",
     resumePolling: "Resume status checks",
     checkStatus: "Check status",
     unknownAction:
@@ -110,6 +122,8 @@ export const text = {
       "Background update checks could not be registered. Keep Appport open to receive update status.",
     signOutIncomplete:
       "Sign-out is incomplete because this device could not delete its stored credential. Contact IT before using this shared device.",
+    signedOut:
+      "Signed out locally. Revoke the token in your Relution profile if it is no longer needed.",
     signOutPartial:
       "Signed out locally. Revoke the token in your Relution profile if it is no longer needed; some background cleanup did not complete.",
     signOutFailed:
@@ -139,7 +153,8 @@ export const text = {
     supportCopied: "Device details copied.",
     supportGenerating: "Generating local support bundle…",
     supportBundleCreated: "Support bundle created: {name} ({size}).",
-    supportWarnings: "{count} collection warning(s).",
+    supportWarning: "1 collection warning.",
+    supportWarnings: "{count} collection warnings.",
     supportLoadFailed: "Support details could not be loaded. Try again.",
     supportCopyFailed: "Device details could not be copied. Try again.",
     supportGenerationFailed:
@@ -148,6 +163,8 @@ export const text = {
     supportConfirmTitle: "Generate support bundle",
     supportConfirmDescription:
       "The ZIP stays on this device until you manually share it.",
+    supportConfirmContents:
+      "It contains the details from this page, the names of this PC's network adapters, and Appport's own log.",
     supportUsername: "Relution username",
     supportDeviceName: "Device name",
     reviewedVersion: "Reviewed version",
@@ -167,6 +184,13 @@ export const text = {
     updated: "Update confirmed",
     receipt: "Inventory on {device} shows the new version.",
     task: "Installation status",
+    taskUpdate: "Update status",
+    reviewOutdated:
+      "This application changed in the meantime. Go back and review it again.",
+    requestRejected: "Relution rejected the request.",
+    unknownReleased:
+      "Relution shows no active request for this application. You can request it again.",
+    requestFailed: "Relution could not complete the request.",
     trackRequested: "Requested",
     trackSent: "Sent",
     trackVerifying: "Verifying",
@@ -178,6 +202,7 @@ export const text = {
     clearFilters: "Filter zurücksetzen",
     resultCount: "{count} Anwendung",
     resultsCount: "{count} Anwendungen",
+    filteredResultCount: "{count} von 1 Anwendung",
     filteredResultsCount: "{count} von {total} Anwendungen",
     skipToContent: "Zum Inhalt springen",
     forThisDevice: "Für dieses Gerät",
@@ -215,6 +240,7 @@ export const text = {
     actionSucceeded: "Erfolgreich",
     actionFailed: "Fehlgeschlagen",
     actionCancelled: "Abgebrochen",
+    actionUnknown: "Ergebnis unbekannt",
     currentDevice: "Nur dieses Gerät",
     forDevice: "Für dieses Gerät",
     signIn: "Anmelden",
@@ -247,6 +273,10 @@ export const text = {
       "Ihre Sitzung ist abgelaufen",
       "Melden Sie sich erneut an.",
     ],
+    signInRejected: [
+      "Die Anmeldung wurde abgelehnt",
+      "Prüfen Sie Benutzername und Token und versuchen Sie es erneut.",
+    ],
     authorizationDenied: [
       "Zugriff nicht autorisiert",
       "Ihr Konto oder Token hat nicht den erforderlichen Relution-Zugriff. Wenden Sie sich an die Relution-Administration.",
@@ -254,6 +284,10 @@ export const text = {
     deviceFailed: [
       "Dieses Gerät ist nicht zugeordnet",
       "Verwenden Sie ein zugeordnetes Gerät oder wenden Sie sich an den Support.",
+    ],
+    tokenTooLong: [
+      "Dieser Token ist zu lang",
+      "Windows kann einen Token mit höchstens etwa 2.300 Zeichen speichern. Erstellen Sie einen neuen Token in Relution. Ist auch dieser zu lang, wenden Sie sich an den Support.",
     ],
     server: [
       "Dienst nicht verfügbar",
@@ -277,7 +311,9 @@ export const text = {
     starting: "Wird gestartet…",
     status: "Status",
     polling: "Aktionsstatus wird geprüft:",
-    pollingPaused: "Statusprüfung pausiert. Mit dieser Aktions-ID fortsetzen:",
+    pollingPaused: "Statusprüfung pausiert. Aktions-ID:",
+    actionId: "Aktions-ID",
+    stillUnknown: "Um {time} geprüft: Das Ergebnis ist weiterhin unbekannt.",
     resumePolling: "Statusprüfung fortsetzen",
     checkStatus: "Status prüfen",
     unknownAction:
@@ -291,6 +327,8 @@ export const text = {
       "Hintergrundprüfungen für Updates konnten nicht registriert werden. Lassen Sie Appport geöffnet, um Update-Status zu erhalten.",
     signOutIncomplete:
       "Die Abmeldung ist unvollständig, weil dieses Gerät die gespeicherte Anmeldeinformation nicht löschen konnte. Wenden Sie sich vor der Nutzung dieses gemeinsam verwendeten Geräts an die IT.",
+    signedOut:
+      "Lokal abgemeldet. Widerrufen Sie den Token in Ihrem Relution-Profil, wenn er nicht mehr benötigt wird.",
     signOutPartial:
       "Lokal abgemeldet. Widerrufen Sie den Token in Ihrem Relution-Profil, wenn er nicht mehr benötigt wird; ein Teil der Hintergrundbereinigung ist fehlgeschlagen.",
     signOutFailed:
@@ -320,7 +358,8 @@ export const text = {
     supportCopied: "Gerätedetails wurden kopiert.",
     supportGenerating: "Lokales Supportpaket wird erstellt…",
     supportBundleCreated: "Supportpaket erstellt: {name} ({size}).",
-    supportWarnings: "{count} Erfassungswarnung(en).",
+    supportWarning: "1 Erfassungswarnung.",
+    supportWarnings: "{count} Erfassungswarnungen.",
     supportLoadFailed:
       "Supportdetails konnten nicht geladen werden. Versuchen Sie es erneut.",
     supportCopyFailed:
@@ -332,6 +371,8 @@ export const text = {
     supportConfirmTitle: "Supportpaket erstellen",
     supportConfirmDescription:
       "Die ZIP-Datei bleibt auf diesem Gerät, bis Sie sie manuell weitergeben.",
+    supportConfirmContents:
+      "Sie enthält die Angaben von dieser Seite, die Namen der Netzwerkadapter dieses PCs und das Protokoll von Appport.",
     supportUsername: "Relution-Benutzername",
     supportDeviceName: "Gerätename",
     reviewedVersion: "Version bei Prüfung",
@@ -351,6 +392,13 @@ export const text = {
     updated: "Update bestätigt",
     receipt: "Der Softwarebestand von {device} zeigt die neue Version.",
     task: "Installationsstatus",
+    taskUpdate: "Updatestatus",
+    reviewOutdated:
+      "Diese Anwendung hat sich inzwischen geändert. Gehen Sie zurück und prüfen Sie sie erneut.",
+    requestRejected: "Relution hat die Anfrage abgelehnt.",
+    unknownReleased:
+      "Relution zeigt keine aktive Anfrage für diese Anwendung. Sie können sie erneut anfordern.",
+    requestFailed: "Relution konnte die Anfrage nicht abschließen.",
     trackRequested: "Angefordert",
     trackSent: "Gesendet",
     trackVerifying: "Prüfung",
@@ -374,6 +422,7 @@ const problemCopiers = new Map<ClientProblem, typeof loadingProblemCopy>([
   ["session-expired", (copy) => copy.sessionExpired],
   ["authorization-denied", (copy) => copy.authorizationDenied],
   ["device-match-failed", (copy) => copy.deviceFailed],
+  ["token-too-long", (copy) => copy.tokenTooLong],
   ["server", (copy) => copy.server],
   ["unknown", (copy) => copy.unknown],
 ]);

@@ -59,8 +59,10 @@ describe("App journeys", () => {
   });
 
   it("keeps the signed-out surface focused on the token-only connection form", async () => {
-    const bootstrap = deferred<ReturnType<typeof catalogSnapshot>>();
-    vi.mocked(native.loadCatalog).mockReturnValue(bootstrap.promise);
+    vi.mocked(native.loadCatalog).mockRejectedValue({
+      code: "SESSION_EXPIRED",
+      message: "session-expired: no stored session",
+    });
     render(<App />);
     expect(
       await screen.findByRole("heading", { name: "Sign in to Appport" }),
@@ -70,13 +72,14 @@ describe("App journeys", () => {
     expect(
       screen.queryByRole("navigation", { name: "Software views" }),
     ).toBeNull();
-    bootstrap.resolve(catalogSnapshot());
   });
 
   it("clears entered credentials synchronously after submitting a connection", async () => {
     const pending = deferred<{ backgroundCheckRegistered: boolean }>();
-    const bootstrap = deferred<ReturnType<typeof catalogSnapshot>>();
-    vi.mocked(native.loadCatalog).mockReturnValue(bootstrap.promise);
+    vi.mocked(native.loadCatalog).mockRejectedValue({
+      code: "SESSION_EXPIRED",
+      message: "session-expired: no stored session",
+    });
     vi.mocked(native.connect).mockReturnValue(pending.promise);
     render(<App />);
     const username = await screen.findByLabelText("Relution username");
@@ -91,11 +94,12 @@ describe("App journeys", () => {
     });
     expect((username as HTMLInputElement).value).toBe("");
     expect((token as HTMLInputElement).value).toBe("");
+    vi.mocked(native.loadCatalog).mockResolvedValue(catalogSnapshot());
     await act(async () => {
       pending.resolve({ backgroundCheckRegistered: true });
       await pending.promise;
     });
-    bootstrap.resolve(catalogSnapshot());
+    expect(await screen.findByRole("button", { name: "Account" })).toBeTruthy();
   });
 
   it("keeps the fixed native portal action and keyboard-safe action confirmation", async () => {

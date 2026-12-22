@@ -1,13 +1,13 @@
 use super::{
     has_blocking_remote_action, Action, ActionService, AvailableApp, ExpectedActionTarget,
-    RelutionClient,
+    RelutionClient, TARGET_MISMATCH,
 };
 use crate::error::Error;
 use crate::{
     application::{
         action_test_support::{
-            catalog_response, journal_environment, JournalSandbox, DIRECT_PERMISSION,
-            EMPTY_INVENTORY,
+            catalog_response, journal_environment, service_with_test_evidence, JournalSandbox,
+            DIRECT_PERMISSION, EMPTY_INVENTORY,
         },
         catalog::CatalogService,
         test_support::{client, run, server as requests_server, Response},
@@ -15,7 +15,6 @@ use crate::{
     domain::{
         action::{RemoteAction, RemoteActionDetails, Reservation, State},
         catalog::{AppInstallState, AppSource},
-        device::DeviceEvidence,
     },
     infrastructure::journal,
 };
@@ -45,22 +44,6 @@ fn app() -> AvailableApp {
 
 fn service(client: Arc<RelutionClient>) -> ActionService {
     ActionService::new(Arc::clone(&client), Arc::new(CatalogService::new(client)))
-}
-
-pub(super) fn service_with_test_evidence(
-    client: Arc<RelutionClient>,
-) -> (ActionService, Arc<CatalogService>) {
-    let catalog = Arc::new(CatalogService::with_test_device_evidence(
-        Arc::clone(&client),
-        DeviceEvidence {
-            version: 1,
-            ent_dmid: Some("device-evidence".into()),
-            smbios_uuid: None,
-            bios_serial: None,
-            hostname: "Device".into(),
-        },
-    ));
-    (ActionService::new(client, Arc::clone(&catalog)), catalog)
 }
 
 fn one_request_server(
@@ -180,10 +163,8 @@ fn assert_approved_target_mismatch_is_rejected(target: ExpectedActionTarget<'_>)
     let (service, _) = service_with_test_evidence(client(base, true));
 
     assert_eq!(
-        run(service.request_action_for_target("token", "user", target, "en-US")).unwrap_err(),
-        Error::authorization(
-            "fresh action target did not match the approved qualification fixture"
-        )
+        run(service.prepare_action_for_target("token", "user", &target, "en-US")).err(),
+        Some(Error::authorization(TARGET_MISMATCH))
     );
 
     assert_no_action_dispatch(requests, deployments, handle, 5);
@@ -415,7 +396,7 @@ fn request_action_denies_unauthorized_apps_before_reservation_or_deployment() {
 
     assert!(matches!(
         run(service.request_action("token", "user", "app", "en-US")),
-        Err(error) if error == Error::server("application is not permitted")
+        Err(error) if error == Error::authorization("application is not permitted")
     ));
 
     assert_no_action_dispatch(requests, deployments, handle, 5);

@@ -4,7 +4,9 @@
 mod reads;
 use reads::{join2, join3};
 
-use super::catalog_cache::{is_refresh_invalidated, AuthorizedCatalog, CatalogCache, CATALOG_TTL};
+use super::catalog_cache::{
+    is_refresh_invalidated, AuthorizedCatalog, CatalogCache, RefreshContext, CATALOG_TTL,
+};
 use crate::{
     domain::{
         action::attach_active_actions,
@@ -27,6 +29,13 @@ use tokio::sync::{Mutex as AsyncMutex, Semaphore};
 
 #[path = "catalog_authorization.rs"]
 mod authorization;
+
+/// Detail of the `Authorization` error for an application the user may not request.
+pub(crate) const NOT_PERMITTED: &str = "application is not permitted";
+
+fn icon_authorization_invalidated() -> Error {
+    Error::server("icon authorization was invalidated")
+}
 
 #[derive(Clone)]
 pub struct LoadedCatalog {
@@ -164,6 +173,8 @@ impl CatalogService {
         Ok(filter_catalog_view(loaded.rows, view))
     }
 
+    /// Icons are authorized against the current snapshot, which may be newer than the one the
+    /// caller displays: what counts is that the user may see the application now.
     pub async fn icon(
         &self,
         token: &str,
@@ -172,28 +183,8 @@ impl CatalogService {
         generation: u64,
         locale: &str,
     ) -> Result<Option<String>, Error> {
-        self.icon_for_revision(token, user_uuid, app_id, generation, locale, None)
-            .await
-    }
-
-    pub async fn icon_for_revision(
-        &self,
-        token: &str,
-        user_uuid: &str,
-        app_id: &str,
-        generation: u64,
-        locale: &str,
-        catalog_revision: Option<&str>,
-    ) -> Result<Option<String>, Error> {
         let authorization = self
-            .icon_authorization(
-                token,
-                user_uuid,
-                app_id,
-                generation,
-                locale,
-                catalog_revision,
-            )
+            .icon_authorization(token, user_uuid, app_id, generation, locale)
             .await?;
         if let Some(icon) = self
             .cache
@@ -215,18 +206,12 @@ impl CatalogService {
             return Ok(icon);
         }
         let icon = self.client.fetch_icon(token, app_id).await?;
-        let current = self.cache.authorize_icon(
-            generation,
-            locale,
-            Some(&authorization.revision),
-            app_id,
-            self.catalog_ttl,
-        )?;
-        if current.is_none() {
-            return Err(Error::session_expired("icon authorization was invalidated"));
-        }
+        let current = self
+            .cache
+            .authorize_icon(generation, locale, app_id, self.catalog_ttl)?
+            .ok_or_else(icon_authorization_invalidated)?;
         self.cache
-            .store_icon(generation, &authorization.revision, app_id, icon.clone())?;
+            .store_icon(generation, &current.revision, app_id, icon.clone())?;
         Ok(icon)
     }
 
@@ -237,23 +222,18 @@ impl CatalogService {
         app_id: &str,
         generation: u64,
         locale: &str,
-        revision: Option<&str>,
     ) -> Result<super::catalog_cache::IconAuthorization, Error> {
         if let Some(authorization) =
             self.cache
-                .authorize_icon(generation, locale, revision, app_id, self.catalog_ttl)?
+                .authorize_icon(generation, locale, app_id, self.catalog_ttl)?
         {
             return Ok(authorization);
         }
-        let catalog = self
-            .authorized_snapshot(token, user_uuid, generation, locale, false)
+        self.authorized_snapshot(token, user_uuid, generation, locale, false)
             .await?;
-        if revision.is_some_and(|revision| revision != catalog.revision) {
-            return Err(Error::server("catalog revision is no longer current"));
-        }
         self.cache
-            .authorize_icon(generation, locale, revision, app_id, self.catalog_ttl)?
-            .ok_or_else(|| Error::session_expired("icon authorization was invalidated"))
+            .authorize_icon(generation, locale, app_id, self.catalog_ttl)?
+            .ok_or_else(icon_authorization_invalidated)
     }
 
     pub(crate) async fn current_device_uncached(
@@ -281,7 +261,7 @@ impl CatalogService {
             .into_iter()
             .find(|entry| same_uuid(&entry.id, app_id))
             .and_then(|entry| app_from(entry, self.client.native_app_uuid()))
-            .ok_or_else(|| Error::server("application is not permitted"))?;
+            .ok_or_else(|| Error::authorization(NOT_PERMITTED))?;
         let group_ids = groups?;
         let (allowed, inventory) = join2(
             authorization::allowed(&self.client, token, user_uuid, &group_ids, &app.id),
@@ -289,15 +269,9 @@ impl CatalogService {
         )
         .await;
         if !allowed? {
-            return Err(Error::server("application is not permitted"));
+            return Err(Error::authorization(NOT_PERMITTED));
         }
-        let inventory = inventory?;
-        let installed = inventory.iter().find(|item| {
-            item.app_id
-                .as_deref()
-                .is_some_and(|id| same_uuid(id, &app.id))
-        });
-        match classify_catalog_inventory(app, installed)? {
+        match classify_catalog_inventory(app, &inventory?)? {
             CatalogInventoryClassification::Visible(app) => Ok((device, *app)),
             CatalogInventoryClassification::InstalledCurrent => Err(Error::server(
                 "application is already current or update is not approved",
@@ -336,7 +310,10 @@ impl CatalogService {
                 return Ok(catalog);
             }
         }
-        let catalog = match self.refresh_catalog(token, user_uuid, locale).await {
+        let catalog = match self
+            .refresh_catalog(token, user_uuid, locale, &context)
+            .await
+        {
             Ok(catalog) => catalog,
             Err(error) => {
                 self.cache.record_failure(&context, error.clone())?;
@@ -380,36 +357,12 @@ impl CatalogService {
             status: device.status,
         })
     }
-    #[cfg(test)]
-    async fn authorized_catalog(
-        &self,
-        token: &str,
-        user_uuid: &str,
-        device: &DeviceSummary,
-        locale: &str,
-    ) -> Result<AuthorizedCatalog, Error> {
-        let (entries, groups) = join2(
-            self.client.catalog(token, locale),
-            self.client.user_groups(token, user_uuid),
-        )
-        .await;
-        authorization::authorize_catalog_inputs(
-            &self.client,
-            token,
-            user_uuid,
-            device.clone(),
-            locale,
-            entries?,
-            groups?,
-        )
-        .await
-    }
-
     async fn refresh_catalog(
         &self,
         token: &str,
         user_uuid: &str,
         locale: &str,
+        context: &RefreshContext,
     ) -> Result<AuthorizedCatalog, Error> {
         let (device, entries, groups) = join3(
             self.resolve_current_device(token, user_uuid),
@@ -422,9 +375,9 @@ impl CatalogService {
             token,
             user_uuid,
             device?,
-            locale,
             entries?,
             groups?,
+            &|| self.cache.check_refresh(context),
         )
         .await
     }

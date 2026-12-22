@@ -93,6 +93,11 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .support-details div:nth-child(even) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
   .support-actions {
     flex-direction: column;
   }
@@ -144,9 +149,16 @@
     color: CanvasText;
   }
 
-  .nav-item.active {
+  .nav-item.active,
+  .header-actions > button[aria-current] {
     text-decoration: underline;
     text-decoration-thickness: 3px;
+  }
+
+  button:disabled {
+    border-color: GrayText;
+    background: Canvas;
+    color: GrayText;
   }
 
   .version-to.changed {

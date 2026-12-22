@@ -48,6 +48,7 @@
 .task-content p {
   margin: 0;
   color: var(--ink-2);
+  overflow-wrap: anywhere;
 }
 
 .task-content .task-identity {
@@ -160,6 +161,7 @@
 
 .success-receipt strong {
   font-size: var(--type-lead);
+  overflow-wrap: anywhere;
 }
 
 .success-receipt p {
@@ -172,6 +174,15 @@
   .task-body {
     grid-template-columns: minmax(0, 1fr);
     padding: var(--space-5);
+  }
+
+  .task-facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .task-facts > * + * {
+    padding-left: 0;
+    border-left: 0;
   }
 
   .task-actions button,
