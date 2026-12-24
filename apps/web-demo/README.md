@@ -1,7 +1,7 @@
 # Appport browser demo
 
 Try the Appport catalog with fictional software, users, and devices. Search for
-an application, look at available updates, or confirm a simulated install. Changes
+an application, look at available updates, or request a simulated install. Changes
 last until you reload the page.
 
 The demo runs on its own, without a Relution account or Windows client. It has no
@@ -27,11 +27,11 @@ hot-reload connection. Use the production preview when checking the tour.
 
 1. Search for Field Notes and choose MSI in the source filter.
 2. Clear the search and choose All sources, then select Install on Drawpad.
-   Cancel once, then try again and confirm. Its row moves along the request
-   track through Queued, Verifying installation, and Succeeded before leaving
-   the list. Cancel or Escape closes the
-   dialog and returns focus to the action button. While the dialog is open,
-   background controls are excluded from keyboard navigation.
+   Cancel the review once, which returns focus to the Install button. Then try
+   again and choose Request installation. The request moves along its track
+   through Queued, Verifying installation, and Succeeded. After that, the list
+   returns without Drawpad and a receipt names the result. Back to overview
+   leaves the status page early; the row then shows the progress.
 3. Open Updates to compare installed and target versions.
 4. Return to Available and try Retry on Image Lab. Archive Room stays locked
    because its example request has an unresolved outcome.
@@ -49,7 +49,8 @@ Atkinson Hyperlegible fonts under the SIL Open Font License.
 Run `pnpm demo:verify` for type checks, tests, a production build, and code-quality
 checks. It also checks the output for accidental dependencies on native commands,
 credential fields, network and storage APIs, source maps, symlinks, unexpected file
-types, or non-relative entry-point assets. The content security policy must match
+types, or non-relative entry-point assets. The only image file it accepts is
+`favicon.svg`, and only with plain shapes in it. The content security policy must match
 exactly, and the font license must be included.
 
 The [README tour](../../README.md#screenshot-tour) and

@@ -41,7 +41,8 @@ export function CatalogToolbar({
           </select>
         </label>
       </section>
-      <div className="catalog-result-bar">
+      {/* The tabs already show the totals, so the count is only heard until a filter is set. */}
+      <div className={filtered ? "result-bar" : "visually-hidden"}>
         <p aria-live="polite">
           {catalog.phase === "ready" || catalog.phase === "empty"
             ? (filtered

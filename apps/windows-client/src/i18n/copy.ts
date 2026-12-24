@@ -29,13 +29,6 @@ export const text = {
     signInTitle: "Sign in to Appport",
     signInSummary:
       "Use your Relution username and a personal access token. Your organization decides which software appears here.",
-    signInPitch: "The software your organization approved for this PC.",
-    signInSteps: [
-      "Sign in with a personal Relution token.",
-      "Choose approved software or an update.",
-      "Relution installs it. Appport confirms the exact version on this PC.",
-    ],
-    version: "Version",
     actionQueued: "Queued",
     actionSent: "Sent to device",
     actionDeferred: "Waiting for device",
@@ -99,6 +92,7 @@ export const text = {
     approvedForDevice: "Approved for this device.",
     available: "Available",
     installedVersion: "Installed version",
+    installedNow: "Installed: {version}",
     availableVersion: "Available version",
     readOnly:
       "Read-only build: you can browse, but installs and updates are switched off.",
@@ -139,6 +133,10 @@ export const text = {
     supportRelutionConnection: "Relution last connection",
     supportRelutionIp: "Last MDM IP",
     supportDeviceStatus: "MDM/device status",
+    statusCompliant: "Compliant",
+    statusNoncompliant: "Not compliant",
+    statusInactive: "Inactive",
+    supportMore: "More details",
     supportAppVersion: "Appport version",
     supportSourceRevision: "Source revision",
     supportAssignedCount: "Assigned software",
@@ -171,9 +169,9 @@ export const text = {
     software: "Approved software",
     summary: "Chosen for this PC by your organization.",
     assignedDevice: "Assigned device",
-    application: "Application",
-    view: "View",
     back: "Back to overview",
+    install: "Install",
+    update: "Update",
     reviewInstall: "Review installation",
     reviewUpdate: "Review update",
     requestInstall: "Request installation",
@@ -224,14 +222,6 @@ export const text = {
     signInTitle: "Bei Appport anmelden",
     signInSummary:
       "Mit Ihrem Relution-Benutzernamen und einem persönlichen Zugriffstoken. Ihre Organisation legt fest, welche Software hier erscheint.",
-    signInPitch:
-      "Die Software, die Ihre Organisation für diesen PC freigegeben hat.",
-    signInSteps: [
-      "Mit einem persönlichen Relution-Token anmelden.",
-      "Freigegebene Software oder ein Update wählen.",
-      "Relution installiert. Appport bestätigt die genaue Version auf diesem PC.",
-    ],
-    version: "Version",
     actionQueued: "In Warteschlange",
     actionSent: "An das Gerät gesendet",
     actionDeferred: "Warten auf das Gerät",
@@ -298,12 +288,13 @@ export const text = {
       "Versuchen Sie es erneut oder wenden Sie sich an den Support.",
     ],
     unknown: ["Ein Fehler ist aufgetreten", "Versuchen Sie es später erneut."],
-    refresh: "Aktualisieren",
+    refresh: "Neu laden",
     retry: "Erneut versuchen",
     approved: "Herausgeber nicht angegeben",
     approvedForDevice: "Für dieses Gerät freigegeben.",
     available: "Verfügbar",
     installedVersion: "Installierte Version",
+    installedNow: "Installiert: {version}",
     availableVersion: "Verfügbare Version",
     readOnly:
       "Schreibgeschützte Version: Sie können sich umsehen, aber Installationen und Updates sind ausgeschaltet.",
@@ -344,6 +335,10 @@ export const text = {
     supportRelutionConnection: "Letzte Relution-Verbindung",
     supportRelutionIp: "Letzte MDM-IP",
     supportDeviceStatus: "MDM-/Gerätestatus",
+    statusCompliant: "Konform",
+    statusNoncompliant: "Nicht konform",
+    statusInactive: "Inaktiv",
+    supportMore: "Weitere Angaben",
     supportAppVersion: "Appport-Version",
     supportSourceRevision: "Quellrevision",
     supportAssignedCount: "Zugewiesene Software",
@@ -379,9 +374,9 @@ export const text = {
     software: "Freigegebene Software",
     summary: "Von Ihrer Organisation für diesen PC ausgewählt.",
     assignedDevice: "Zugeordnetes Gerät",
-    application: "Anwendung",
-    view: "Ansehen",
     back: "Zurück zur Übersicht",
+    install: "Installieren",
+    update: "Aktualisieren",
     reviewInstall: "Installation vorbereiten",
     reviewUpdate: "Update vorbereiten",
     requestInstall: "Installation anfordern",
@@ -431,6 +426,16 @@ export function problemCopy(locale: Locale, problem: ClientProblem) {
   const copy = copyFor(locale);
   const copier = problemCopiers.get(problem);
   return copier ? copier(copy) : copy.unknown;
+}
+
+/** Relution reports a fixed code. One without a translation is shown as reported. */
+export function deviceStatusText(status: string, copy: Copy) {
+  const texts: Partial<Record<string, string>> = {
+    COMPLIANT: copy.statusCompliant,
+    NONCOMPLIANT: copy.statusNoncompliant,
+    INACTIVE: copy.statusInactive,
+  };
+  return texts[status.toUpperCase()] ?? status;
 }
 
 export function localeFor(language: string): Locale {

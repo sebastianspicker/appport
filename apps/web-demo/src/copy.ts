@@ -4,14 +4,11 @@ type Copy = {
   locale: Locale;
   managedSoftware: string;
   assignedDevice: string;
-  application: string;
-  version: string;
   supportLink: string;
   trackRequested: string;
   trackSent: string;
   trackVerifying: string;
   trackConfirmed: string;
-  compliant: string;
   softwareViews: string;
   toolbarLabel: string;
   available: string;
@@ -30,12 +27,23 @@ type Copy = {
   verifyingUpdate: string;
   succeeded: string;
   failed: string;
-  confirmTitle: string;
+  reviewInstall: string;
+  reviewUpdate: string;
+  requestInstall: string;
+  requestUpdate: string;
+  statusInstall: string;
+  statusUpdate: string;
+  back: string;
+  forDevice: string;
   confirmText: string;
+  installed: string;
+  updated: string;
+  receipt: string;
+  close: string;
   cancel: string;
-  confirm: string;
-  current: string;
-  target: string;
+  installedNow: string;
+  installedVersion: string;
+  targetVersion: string;
   noResults: string;
   empty: string;
   support: string;
@@ -55,14 +63,11 @@ const copies: Record<Locale, Copy> = {
     locale: "en",
     managedSoftware: "Approved software",
     assignedDevice: "Assigned device",
-    application: "Application",
-    version: "Version",
     supportLink: "Support",
     trackRequested: "Requested",
     trackSent: "Sent",
     trackVerifying: "Verifying",
     trackConfirmed: "Confirmed",
-    compliant: "Compliant",
     softwareViews: "Software views",
     toolbarLabel: "Search and source",
     available: "Available",
@@ -82,13 +87,24 @@ const copies: Record<Locale, Copy> = {
     verifyingUpdate: "Verifying update",
     succeeded: "Succeeded",
     failed: "Failed",
-    confirmTitle: "Confirm simulated action",
+    reviewInstall: "Review installation",
+    reviewUpdate: "Review update",
+    requestInstall: "Request installation",
+    requestUpdate: "Request update",
+    statusInstall: "Installation status",
+    statusUpdate: "Update status",
+    back: "Back to overview",
+    forDevice: "For this device",
     confirmText:
       "Nothing is installed. The demo plays Requested, Verifying, Confirmed and resets on reload.",
+    installed: "Installation confirmed",
+    updated: "Update confirmed",
+    receipt: "The simulated inventory of DEMO-PC-047 shows the new version.",
+    close: "Close",
     cancel: "Cancel",
-    confirm: "Confirm",
-    current: "Current",
-    target: "Target",
+    installedNow: "Installed: {version}",
+    installedVersion: "Installed version",
+    targetVersion: "Target version",
     noResults: "No software matches the selected filters.",
     empty: "Nothing here right now.",
     support: "Demo support details",
@@ -107,14 +123,11 @@ const copies: Record<Locale, Copy> = {
     locale: "de",
     managedSoftware: "Freigegebene Software",
     assignedDevice: "Zugeordnetes Gerät",
-    application: "Anwendung",
-    version: "Version",
     supportLink: "Support",
     trackRequested: "Angefordert",
     trackSent: "Gesendet",
     trackVerifying: "Prüfung",
     trackConfirmed: "Bestätigt",
-    compliant: "Konform",
     softwareViews: "Softwareansichten",
     toolbarLabel: "Suche und Quelle",
     available: "Verfügbar",
@@ -135,13 +148,25 @@ const copies: Record<Locale, Copy> = {
     verifyingUpdate: "Update wird überprüft",
     succeeded: "Erfolgreich",
     failed: "Fehlgeschlagen",
-    confirmTitle: "Simulierte Aktion bestätigen",
+    reviewInstall: "Installation vorbereiten",
+    reviewUpdate: "Update vorbereiten",
+    requestInstall: "Installation anfordern",
+    requestUpdate: "Update anfordern",
+    statusInstall: "Installationsstatus",
+    statusUpdate: "Updatestatus",
+    back: "Zurück zur Übersicht",
+    forDevice: "Für dieses Gerät",
     confirmText:
       "Es wird nichts installiert. Die Demo zeigt Angefordert, Prüfung, Bestätigt und setzt sich beim Neuladen zurück.",
+    installed: "Installation bestätigt",
+    updated: "Update bestätigt",
+    receipt:
+      "Der simulierte Softwarebestand von DEMO-PC-047 zeigt die neue Version.",
+    close: "Schließen",
     cancel: "Abbrechen",
-    confirm: "Bestätigen",
-    current: "Aktuell",
-    target: "Ziel",
+    installedNow: "Installiert: {version}",
+    installedVersion: "Installierte Version",
+    targetVersion: "Zielversion",
     noResults: "Keine Software entspricht den ausgewählten Filtern.",
     empty: "Zurzeit nichts vorhanden.",
     support: "Demo-Supportdetails",

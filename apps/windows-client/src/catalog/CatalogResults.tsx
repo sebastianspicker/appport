@@ -39,9 +39,6 @@ export function CatalogResults({
           onConfirm={onConfirm}
           polling={catalog.polling.get(application.id)}
           onResume={catalog.resumeAction}
-          deviceName={
-            catalog.bootstrap?.device.name ?? copyFor(locale).currentDevice
-          }
           writesEnabled={catalog.bootstrap?.writesEnabled === true}
         />
       ))}

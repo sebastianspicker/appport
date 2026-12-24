@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { copyFor, type Locale } from "../i18n/copy";
+import { copyFor, deviceStatusText, type Locale } from "../i18n/copy";
 import type { NativeBootstrap } from "../native-bridge/types";
 import { useModalDialog } from "../ui/useModalDialog";
 import { ConnectForm, type ConnectHandler } from "./ConnectForm";
@@ -63,10 +63,11 @@ export function AccountDialog({
       <div className="account-identity">
         <strong>{bootstrap.user.displayName}</strong>
         <p>
-          {copy.forThisDevice}: {bootstrap.device.name}
+          {copy.forThisDevice}: <code>{bootstrap.device.name}</code>
         </p>
         <p>
-          {copy.supportDeviceStatus}: {bootstrap.device.status}
+          {copy.supportDeviceStatus}:{" "}
+          {deviceStatusText(bootstrap.device.status, copy)}
         </p>
       </div>
       <fieldset className="account-settings" disabled={signingOut}>

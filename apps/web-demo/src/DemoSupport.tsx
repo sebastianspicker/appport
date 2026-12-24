@@ -8,16 +8,16 @@ export function DemoSupport({
   return (
     <section className="support-panel" id="support">
       <details>
-        <summary className="support-summary">
+        <summary>
           <span>
             <strong>{copy.support}</strong>
             <span>{copy.supportText}</span>
           </span>
         </summary>
-        <dl className="support-details">
+        <dl className="facts support-details">
           <Detail label={copy.supportUser} value="Demo User" />
-          <Detail label={copy.supportDevice} value="DEMO-PC-047" />
-          <Detail label={copy.supportSerial} value="DEMO-SERIAL-047" />
+          <Detail label={copy.supportDevice} value="DEMO-PC-047" readOut />
+          <Detail label={copy.supportSerial} value="DEMO-SERIAL-047" readOut />
           <Detail
             label={copy.supportWindows}
             value="Windows 11 Enterprise (demo)"
@@ -29,11 +29,20 @@ export function DemoSupport({
   );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
+function Detail({
+  label,
+  readOut,
+  value,
+}: {
+  label: string;
+  /** Set for names and numbers that people read to IT character by character. */
+  readOut?: boolean;
+  value: string;
+}) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd>{readOut ? <code>{value}</code> : value}</dd>
     </div>
   );
 }

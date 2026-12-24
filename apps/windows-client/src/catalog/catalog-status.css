@@ -5,7 +5,6 @@
   gap: var(--space-2);
   color: var(--ink-2);
   font-size: var(--type-small);
-  line-height: 1.5;
 }
 
 .catalog-help .icon,
@@ -14,14 +13,15 @@
 }
 
 .catalog-help {
-  margin: var(--space-6) 0 0;
+  margin-top: var(--space-4);
 }
 
 .catalog-notice {
-  margin: 0 0 var(--space-4);
+  margin-bottom: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: var(--stroke) dashed var(--rule-strong);
-  border-radius: var(--radius-1);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--panel);
 }
 
 .request-results {
@@ -34,180 +34,179 @@
 
 .request-results p {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
-  margin: 0 0 var(--space-4);
-  font-weight: 700;
+  margin-bottom: var(--space-3);
+  font-weight: 600;
   overflow-wrap: anywhere;
 }
 
 .request-results .icon {
+  margin-top: 3px;
   color: var(--result-tone);
 }
 
-.version-rail {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-2);
-  min-width: 0;
-  max-width: 100%;
-  font-size: var(--type-small);
-}
-
-.version-rail span,
-.version-rail strong {
-  overflow-wrap: anywhere;
-}
-
-.version-rail strong {
-  font-size: var(--type-body);
-  font-weight: 700;
-}
-
-.version-label {
-  flex-basis: 100%;
-}
-
 .action-button {
-  min-width: 128px;
-  min-height: var(--control-height);
   flex: 0 0 auto;
-}
-
-.action-button .icon {
-  margin-right: calc(-1 * var(--space-1));
 }
 
 .status-line {
   display: grid;
+  flex: 1;
   gap: var(--space-2);
   min-width: 0;
 }
 
-/* Status stamp: mono capitals inside a ruled frame, colored by outcome. */
 .status-pill {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 6px;
   width: fit-content;
   max-width: 100%;
-  padding: 3px var(--space-2);
-  border: var(--stroke) solid currentcolor;
-  border-radius: var(--radius-1);
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 600;
   overflow-wrap: anywhere;
-  text-transform: uppercase;
 }
 
 .status-pill.success {
-  background: var(--ok-tint);
   color: var(--ok);
 }
 
 .status-pill.danger {
-  background: var(--fail-tint);
   color: var(--fail);
 }
 
-.status-pill.working {
-  color: var(--ink);
+.action-polling .icon {
+  color: var(--brand);
 }
 
-/* Request track: four stages that fill with ink as Relution reports progress. */
+/*
+ * The logo at work: a piece travels along the line toward its slot. The slot at
+ * the end is filled only when the inventory of this PC confirmed the version.
+ */
 .request-track {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 3px;
-  width: min(100%, 420px);
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  width: min(100%, 460px);
 }
 
 .request-track i {
   position: relative;
-  display: grid;
-  gap: var(--space-1);
+  padding-top: 26px;
   font-style: normal;
 }
 
 .request-track i::before {
-  height: 6px;
-  background: var(--rule);
+  position: absolute;
+  top: 10px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--line-strong);
   content: "";
 }
 
 .request-track i.done::before {
-  background: var(--ink);
+  background: var(--brand);
 }
 
-.request-track i.current::after {
+.request-track i::after {
   position: absolute;
-  top: 0;
+  top: 6px;
   left: 0;
-  width: 100%;
-  height: 6px;
-  transform-origin: left center;
-  background: var(--ink);
-  animation: track-current 1.6s var(--ease-out) infinite alternate;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--panel);
   content: "";
 }
 
-.track-label {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-transform: uppercase;
+.request-track i.done::after {
+  border-color: var(--brand);
+  background: var(--brand);
 }
 
-.done > .track-label,
+/* The piece leaves a trail, so the line behind it never looks unfinished. */
+.request-track i.current::before {
+  background: linear-gradient(
+    to right,
+    var(--brand) 12px,
+    var(--line-strong) 12px
+  );
+}
+
+.request-track i.current::after {
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: var(--radius-piece);
+  background: var(--brand);
+  animation: piece 1.1s var(--ease-out) infinite alternate;
+}
+
+.request-track i:last-child::before {
+  right: auto;
+  width: 4px;
+}
+
+.request-track i:last-child::after {
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  animation: none;
+}
+
+.request-track i:last-child:is(.done, .current)::after {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: inset 0 0 0 3px var(--panel);
+}
+
+.track-label {
+  display: block;
+  padding-right: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+}
+
 .current > .track-label {
   color: var(--ink);
-  font-weight: 700;
+  font-weight: 600;
+}
+
+.request-track i:last-child > .track-label {
+  padding-right: 0;
 }
 
 .action-polling small,
 .status-note {
-  color: var(--ink-3);
-  font-size: var(--type-label);
-}
-
-.action-polling code {
   color: var(--ink-2);
-}
-
-.indeterminate-progress {
-  display: block;
-  height: 4px;
-  overflow: hidden;
-  background: var(--rule);
-}
-
-.indeterminate-progress > i {
-  display: block;
-  width: 40%;
-  height: 100%;
-  background: var(--ink);
-  animation: indeterminate 1.25s var(--ease-out) infinite alternate;
-}
-
-.status-note {
-  margin: 0;
+  font-size: var(--type-small);
 }
 
 .check-note {
   flex-basis: 100%;
 }
 
-.status-note code,
-.unknown-action code {
-  overflow-wrap: anywhere;
+.indeterminate-progress {
+  display: block;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.indeterminate-progress > i {
+  display: block;
+  width: 40%;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--brand);
+  animation: indeterminate 1.25s var(--ease-out) infinite alternate;
 }
 
 .inline-error,
@@ -216,9 +215,8 @@
   display: flex;
   align-items: flex-start;
   gap: var(--space-2);
-  margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-1);
+  border-radius: var(--radius-control);
   font-size: var(--type-small);
   line-height: 1.45;
 }
@@ -236,32 +234,20 @@
 }
 
 .sign-out-warning {
-  margin-top: var(--space-6);
+  margin-bottom: var(--space-4);
 }
 
 .unknown-action {
-  max-width: 560px;
-  border: var(--stroke) solid
-    color-mix(in srgb, var(--attention) 40%, transparent);
+  flex: 1 1 360px;
   background: var(--attention-tint);
   color: var(--attention);
 }
 
-.unknown-action span {
-  min-width: 0;
-}
-
-/* The action ID is what the person reads to IT: large, mono, selectable. */
+/* The action ID is what the person reads to IT: on its own line and selected as a whole. */
 .unknown-action code {
   display: block;
-  width: fit-content;
-  max-width: 100%;
-  margin-top: var(--space-2);
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-1);
-  background: var(--plate);
+  margin-top: var(--space-1);
   color: var(--ink);
-  font-size: var(--type-small);
   font-weight: 600;
   user-select: all;
 }
@@ -271,9 +257,10 @@
   display: grid;
   justify-items: start;
   gap: var(--space-2);
-  margin: var(--space-2) 0 0;
-  padding: var(--space-8) 0;
-  border-block: var(--stroke) solid var(--ink);
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
 }
 
 .state > * {
@@ -281,21 +268,15 @@
 }
 
 .state ~ .refresh-button {
-  margin-top: var(--space-4);
+  margin-top: var(--space-3);
+  margin-left: calc(-1 * var(--space-3));
 }
 
 .state ~ .support-panel {
-  margin-top: var(--space-6);
-}
-
-.state h2 {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.01em;
+  margin-top: var(--space-5);
 }
 
 .state p {
-  margin: 0;
   color: var(--ink-2);
 }
 
@@ -303,12 +284,8 @@
   color: var(--attention);
 }
 
-.state[role="status"] > .icon {
-  color: var(--ink-2);
-}
-
 .loading-progress {
-  width: min(100%, 560px);
+  width: min(100%, 360px);
   margin-top: var(--space-2);
 }
 
@@ -317,35 +294,9 @@
 }
 
 .search-empty {
-  margin: 0;
-  padding: var(--space-8) 0;
-  border-bottom: var(--stroke) solid var(--rule);
+  padding: var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
   color: var(--ink-2);
-}
-
-.task-status .status-pill {
-  padding: var(--space-1) var(--space-3);
-  font-size: var(--type-small);
-}
-
-.task-status .status-line {
-  gap: var(--space-4);
-  width: min(100%, 520px);
-}
-
-.task-status .request-track {
-  width: 100%;
-}
-
-.task-status .request-track i::before,
-.task-status .request-track i.current::after {
-  height: 10px;
-}
-
-.task-status .track-label {
-  font-size: var(--type-label);
-}
-
-.task-status .action-polling small {
-  font-size: var(--type-small);
 }

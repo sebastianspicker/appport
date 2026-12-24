@@ -70,7 +70,7 @@ Where in the code:
 | Path | What belongs there |
 | --- | --- |
 | `apps/windows-client/src/app` | Desktop composition; `App.tsx` wires the session and catalog hooks together |
-| `apps/windows-client/src/catalog` | Available and Updates views, application rows, confirmation dialogs, action status, and `useCatalog`, which owns catalog state |
+| `apps/windows-client/src/catalog` | Available and Updates views, application rows, the review and status page, action status, and `useCatalog`, which owns catalog state |
 | `apps/windows-client/src/session` | Personal-token sign-in and local sign-out UI, and the `CatalogControl` contract that sign-in and sign-out need |
 | `apps/windows-client/src/support` | Device details and support-bundle consent UI |
 | `apps/windows-client/src/native-bridge` | The only TypeScript code that imports Tauri APIs |

@@ -213,6 +213,55 @@ test("requires the font license in the build", (context) => {
   });
 });
 
+test("accepts the published icon, and no other image", (context) => {
+  withFixture(context, (root) => {
+    const icon = readFileSync(
+      join(import.meta.dirname, "../apps/web-demo/public/favicon.svg"),
+      "utf8",
+    );
+    write(root, "apps/web-demo/dist/favicon.svg", icon);
+    assert.deepEqual(demoArtifactFailures(root), []);
+    write(root, "apps/web-demo/dist/assets/favicon.svg", icon);
+    write(root, "apps/web-demo/dist/logo.svg", icon);
+    write(root, "apps/web-demo/dist/favicon.png", "");
+    assert.deepEqual(demoArtifactFailures(root).sort(), [
+      "apps/web-demo/dist/assets/favicon.svg has an unexpected file type",
+      "apps/web-demo/dist/favicon.png has an unexpected file type",
+      "apps/web-demo/dist/logo.svg has an unexpected file type",
+    ]);
+  });
+});
+
+test("rejects an icon that holds more than plain shapes", (context) => {
+  withFixture(context, (root) => {
+    const svg = (content, attributes = "") =>
+      `<svg xmlns="http://www.w3.org/2000/svg"${attributes}>${content}</svg>`;
+    for (const icon of [
+      svg("<script>alert(1)</script>"),
+      svg("<script/>"),
+      svg("", ' onload="alert(1)"'),
+      svg('<path d="M0 0" onclick="alert(1)"/>'),
+      svg('<a href="https://x.test"><path d="M0 0"/></a>'),
+      svg('<use href="#a"/>'),
+      svg('<path fill="url(https://x.test/a)"/>'),
+      svg('<path style="fill:red"/>'),
+      svg("<foreignObject/>"),
+      svg("<style>a{}</style>"),
+      svg("<!-- note -->"),
+      `<?xml-stylesheet href="a.css"?>${svg("")}`,
+      `<!DOCTYPE svg [<!ENTITY a "b">]>${svg("")}`,
+      svg("text"),
+    ]) {
+      write(root, "apps/web-demo/dist/favicon.svg", icon);
+      assert.deepEqual(
+        demoArtifactFailures(root),
+        ["apps/web-demo/dist/favicon.svg holds more than plain shapes"],
+        icon,
+      );
+    }
+  });
+});
+
 test("ships the same license text as the font sources, with both notices", () => {
   const read = (path) =>
     readFileSync(join(import.meta.dirname, "../apps/web-demo", path), "utf8");

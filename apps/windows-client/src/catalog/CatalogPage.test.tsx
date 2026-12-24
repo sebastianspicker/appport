@@ -9,7 +9,7 @@ import {
 import { beforeEach, expect, it, vi } from "vitest";
 import { App } from "../app/App";
 import { native } from "../native-bridge/native";
-import { AppActionState } from "./AppActionState";
+import { AppCard } from "./AppCards";
 import { CatalogNavigation } from "./CatalogNavigation";
 import { CatalogTask } from "./CatalogTask";
 import { useCatalog } from "./useCatalog";
@@ -35,27 +35,22 @@ beforeEach(() => {
 });
 
 async function openReview() {
-  const view = await screen.findByRole("button", { name: "View" });
-  expect(view.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(view);
-  expect(view.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(screen.getByRole("button", { name: "Review installation" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Install" }));
   expect(document.activeElement).toBe(
     screen.getByRole("heading", { name: "Review installation" }),
   );
 }
 
-it("requires disclosure and review before sending a request, and restores usable focus on cancel", async () => {
+it("requires a review before sending a request, and restores usable focus on cancel", async () => {
   render(<App />);
   await openReview();
   expect(native.act).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "View" }),
+      screen.getByRole("button", { name: "Install" }),
     ),
   );
-  expect(screen.getByRole("button", { name: "View" })).toBeTruthy();
 });
 
 it("invalidates an unsent review on task navigation", async () => {
@@ -154,7 +149,7 @@ it("keeps a rejected request in the task with an error and a return path", async
   fireEvent.click(screen.getByRole("button", { name: /Back to overview/ }));
   await waitFor(() =>
     expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "View" }),
+      screen.getByRole("button", { name: "Install" }),
     ),
   );
   expect(native.act).toHaveBeenCalledTimes(1);
@@ -258,6 +253,8 @@ it("offers a new request when a succeeded local action no longer matches the app
     onConfirm: vi.fn(),
     onResume: vi.fn(),
     writesEnabled: true,
+    iconSession: 1,
+    catalogRevision: "revision",
   } as const;
   const action = {
     id: "old-action",
@@ -270,10 +267,8 @@ it("offers a new request when a succeeded local action no longer matches the app
     createdAt: "2026-08-21T00:00:00.000Z",
     updatedAt: "2026-08-21T00:00:00.000Z",
   } as const;
-  render(<AppActionState {...props} action={action} />);
-  expect(
-    screen.getByRole("button", { name: "Review installation" }),
-  ).toBeTruthy();
+  render(<AppCard {...props} action={action} />);
+  expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
 });
 
 it("labels the software navigation in the selected language", () => {
@@ -365,7 +360,7 @@ it("returns from a failed request to the review", async () => {
   expect(native.act).toHaveBeenCalledTimes(1);
 });
 
-it("shows a running action by its status only, and lets the user fold it", async () => {
+it("shows a running action by its status only", async () => {
   vi.mocked(native.action).mockResolvedValue({
     ...editorAction,
     state: "verifying",
@@ -384,14 +379,32 @@ it("shows a running action by its status only, and lets the user fold it", async
   render(<App />);
   expect(await screen.findByText("Verifying installation")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Starting…" })).toBeNull();
-  const view = screen.getByRole("button", { name: "View" });
-  expect(view.getAttribute("aria-expanded")).toBe("true");
-  fireEvent.click(view);
-  expect(view.getAttribute("aria-expanded")).toBe("false");
+  expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
 });
 
 it("keeps the list itself out of the live regions", async () => {
   render(<App />);
   const card = await screen.findByRole("article", { name: "Editor" });
   expect(card.parentElement?.hasAttribute("aria-live")).toBe(false);
+});
+
+it("opens with the header in view, however long the list is", async () => {
+  const focus = vi.spyOn(HTMLElement.prototype, "focus");
+  render(<App />);
+  await screen.findByRole("button", { name: "Install" });
+  const page = screen.getByRole("main");
+  expect(document.activeElement).toBe(page);
+  const calls = focus.mock.calls.filter(
+    (_, index) => focus.mock.contexts[index] === page,
+  );
+  focus.mockRestore();
+  expect(calls).toEqual([[{ preventScroll: true }]]);
+});
+
+it("returns to the top of the page when the view changes", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: "Install" });
+  document.documentElement.scrollTop = 400;
+  fireEvent.click(screen.getByRole("button", { name: /Updates \(/ }));
+  await waitFor(() => expect(document.documentElement.scrollTop).toBe(0));
 });

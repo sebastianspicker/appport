@@ -1,20 +1,20 @@
-/* Dialogs are plates lifted off the page: a ruled frame, one shadow, no blur. */
+/* Dialogs are the only thing that lifts off the page. */
 .support-dialog,
 .account-dialog {
   width: min(calc(100% - 32px), 480px);
   max-height: calc(100dvh - 48px);
   overflow-y: auto;
   padding: var(--space-6);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-2);
-  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
   color: var(--ink);
   box-shadow: var(--shadow-dialog);
 }
 
 .support-dialog[open],
 .account-dialog[open] {
-  animation: dialog-in var(--duration-2) var(--ease-out);
+  animation: dialog-in 200ms var(--ease-out);
 }
 
 .support-dialog::backdrop,
@@ -22,61 +22,17 @@
   background: var(--scrim);
 }
 
-.support-dialog h2,
-.account-dialog h2 {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-}
-
-.support-dialog h2 {
-  margin-bottom: var(--space-4);
-}
-
-.support-dialog dl {
-  display: grid;
-  margin: 0;
-  border-block: var(--stroke) solid var(--ink);
-}
-
-.support-dialog dl div {
-  display: grid;
-  grid-template-columns: minmax(112px, 136px) minmax(0, 1fr);
-  align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
-}
-
-.support-dialog dl div + div {
-  border-top: var(--stroke) solid var(--rule);
-}
-
-.support-dialog dt {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.support-dialog dd {
-  min-width: 0;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.support-dialog .support-local-note {
-  margin-top: var(--space-4);
+.support-dialog .facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
 }
 
 .dialog-actions {
   display: flex;
   justify-content: flex-end;
   gap: var(--space-3);
-  margin-top: var(--space-6);
+  margin-top: var(--space-5);
 }

@@ -204,16 +204,22 @@ live Relution latency.
 
 ## Review the desktop UI
 
-Exercise both Available and Updates, expanded application details, search,
-package-source filters, account controls, confirmation dialogs, action status, and
+Exercise both Available and Updates, search, package-source filters, account
+controls, the review before a request, action status on the page and in the list, and
 support-bundle consent. Check English and German, keyboard navigation, narrow
 windows, dark mode, and Windows forced colors. An install or update reaches success
 only after native inventory confirmation. The receipt omits a final version because
 the action response does not provide one.
 
 The UI bundles Atkinson Hyperlegible Next for text and Atkinson Hyperlegible Mono for
-versions, identifiers, and labels, with system fallbacks. Font sources and OFL notices are documented in
+identifiers that people read to IT, with system fallbacks. Font sources and OFL notices are documented in
 `apps/windows-client/src/ui/fonts/README.md`. No font is fetched at runtime.
+
+The logo is drawn once per place that needs it: `src/ui/Brand.tsx` and its copy in the
+demo, `docs/assets/brand`, the demo's `public/favicon.svg`, and `src-tauri/icons`.
+Change them together. `icon.png` (512 px) and the sizes from 48 px in `icon.ico` are
+rendered from `icon.svg`; 16 and 32 px come from `icon-small.svg`, which follows the
+pixel grid. The ICO file holds 32-bit bitmaps in 16, 32, 48, 64, 128, and 256 px.
 
 A browser test with a synthetic native bridge can cover layout, keyboard use, and
 frontend state changes. Windows WebView2, Credential Manager, ACLs, scheduled tasks,

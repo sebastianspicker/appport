@@ -1,4 +1,5 @@
 import type { ActionState } from "../native-bridge/types";
+import { Icon } from "../ui/Icon";
 import { isRetryable } from "./actionState";
 
 export function ActionStatus({
@@ -25,4 +26,3 @@ export function ActionStatus({
     </span>
   );
 }
-import { Icon } from "../ui/Icon";

@@ -1,7 +1,15 @@
-type IconName = "check" | "error" | "search" | "warning";
+type IconName =
+  "back" | "check" | "device" | "error" | "search" | "updates" | "warning";
 
 const paths: Record<IconName, React.ReactNode> = {
+  back: <path d="M17 10H3m6-6-6 6 6 6" />,
   check: <path d="m4.5 10.5 3.6 3.6 7.4-7.6" />,
+  device: (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="10" rx="1.5" />
+      <path d="M7 16.5h6" />
+    </>
+  ),
   error: (
     <>
       <circle cx="10" cy="10" r="7.5" />
@@ -14,6 +22,7 @@ const paths: Record<IconName, React.ReactNode> = {
       <path d="m13.2 13.2 3.55 3.55" />
     </>
   ),
+  updates: <path d="M16 10a6 6 0 1 1-1.76-4.24M16 3.5v3h-3" />,
   warning: (
     <>
       <path d="M10 3.5 17.5 16h-15L10 3.5Z" />

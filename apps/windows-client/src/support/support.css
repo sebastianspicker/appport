@@ -1,15 +1,15 @@
 .support-panel {
   display: grid;
-  gap: var(--space-6);
+  gap: var(--space-4);
   max-width: 880px;
 }
 
 .support-device-section,
 .support-bundle-section {
   padding: var(--space-6);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  background: var(--plate);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
 }
 
 .support-bundle-section:focus {
@@ -24,58 +24,24 @@
   margin-bottom: var(--space-4);
 }
 
-.support-panel h2 {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
 .support-panel p {
-  margin: 0;
   color: var(--ink-2);
 }
 
-/* The full rating plate: every field stamped, read left to right in pairs. */
 .support-details {
-  display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  border-top: var(--stroke) solid var(--ink);
 }
 
-.support-details div {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) 0;
-  border-bottom: var(--stroke) solid var(--rule);
+.support-more {
+  margin-top: var(--space-4);
 }
 
-.support-details div:nth-child(even) {
-  padding-left: var(--space-4);
-  border-left: var(--stroke) solid var(--rule);
-}
-
-.support-details dt {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.support-details dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-  font-weight: 600;
-  overflow-wrap: anywhere;
+.support-more[open] summary {
+  margin-bottom: var(--space-2);
 }
 
 .support-bundle-section p {
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
 .support-actions {
@@ -93,18 +59,16 @@
 .support-panel .support-warning,
 .support-panel .support-error,
 .support-local-note {
-  margin: 0;
   padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-1);
+  border-radius: var(--radius-control);
   font-size: var(--type-small);
 }
 
 .support-panel .support-status {
-  border: var(--stroke) solid var(--rule-strong);
-  background: var(--plate);
+  border: 1px solid var(--line);
+  background: var(--panel);
   color: var(--ink);
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
+  overflow-wrap: anywhere;
 }
 
 .support-panel .support-warning,

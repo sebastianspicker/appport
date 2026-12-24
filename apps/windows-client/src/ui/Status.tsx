@@ -15,9 +15,7 @@ export function Status({
   const [title, body] = problemCopy(locale, problem);
   return (
     <section className="state" role={statusRole(problem)}>
-      {problem !== "loading" && (
-        <Icon name={problem === "empty" ? "apps" : "warning"} size={24} />
-      )}
+      {statusRole(problem) === "alert" && <Icon name="warning" size={24} />}
       <h2>{title}</h2>
       <p>{body}</p>
       {problem === "loading" && (

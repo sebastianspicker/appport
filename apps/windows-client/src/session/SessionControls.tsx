@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { copyFor, type Locale } from "../i18n/copy";
 import type { NativeBootstrap } from "../native-bridge/types";
+import { Wordmark } from "../ui/Brand";
 import { AccountDialog } from "./AccountDialog";
 import { ConnectForm, type ConnectHandler } from "./ConnectForm";
 import { PortalButton } from "./PortalButton";
@@ -40,26 +41,15 @@ export function SessionControls({
   if (!bootstrap)
     return (
       <section className="connect-wrap" aria-labelledby="connect-title">
-        <div className="connect-intro">
-          <div className="connect-brand">
-            <span className="brand-mark" aria-hidden="true">
-              A
-            </span>
-            <strong>{copy.appTitle}</strong>
-          </div>
-          <p className="connect-pitch">{copy.signInPitch}</p>
-          <ol className="connect-steps">
-            {copy.signInSteps.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </div>
+        <Wordmark height={40} label={copy.appTitle} />
         <div className="connect-panel">
           <h1 id="connect-title">{copy.signInTitle}</h1>
           <p>{copy.signInSummary}</p>
           <ConnectForm copy={copy} locale={locale} onConnect={onConnect} />
-          <PortalButton copy={copy} onOpen={onOpenPortal} />
-          <small className="token-guidance">{copy.tokenGuidance}</small>
+          <div className="connect-token">
+            <PortalButton copy={copy} onOpen={onOpenPortal} />
+            <p className="token-guidance">{copy.tokenGuidance}</p>
+          </div>
           {credentialLeft && (
             <SignOutButton
               label={copy.signOut}
@@ -73,7 +63,7 @@ export function SessionControls({
   return (
     <div className="session-controls">
       <button
-        className="secondary account-button"
+        className="text-button"
         onClick={(event) => {
           setOpener(event.currentTarget);
           setAccountOpen(true);
@@ -111,11 +101,7 @@ function SignOutButton({
   const { signOut, signingOut } = useSignOutRequest(onSignOut);
   return (
     <div className="session-controls">
-      <button
-        className="secondary account-button"
-        disabled={signingOut}
-        onClick={signOut}
-      >
+      <button className="secondary" disabled={signingOut} onClick={signOut}>
         {signingOut ? busyLabel : label}
       </button>
     </div>

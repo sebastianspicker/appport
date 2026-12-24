@@ -17,7 +17,7 @@ type ActionSummaryProps = {
   /** What the last status check found when it could not settle the action. */
   note?: string;
   polling?: PollingState;
-  state: ActionState | null | undefined;
+  state: ActionState;
 };
 
 export function ActionSummary({ note, ...props }: ActionSummaryProps) {
@@ -59,16 +59,14 @@ function CurrentSummary({
         locale={locale}
       />
     );
-  if (state)
-    return (
-      <ResolvedAction
-        action={action}
-        locale={locale}
-        state={state}
-        status={copy.status}
-      />
-    );
-  return <VersionRail application={application} locale={locale} />;
+  return (
+    <ResolvedAction
+      action={action}
+      locale={locale}
+      state={state}
+      status={copy.status}
+    />
+  );
 }
 
 function PausedAction({ action, label }: { action: AppAction; label: string }) {
@@ -98,7 +96,7 @@ function PollingAction({
   ];
   return (
     <div className="action-polling status-line" role="status">
-      <span className="status-pill working">
+      <span className="status-pill">
         <Icon name="updates" size={14} />
         {actionStateLabel(action.state, action.intent, locale)}
       </span>
@@ -156,38 +154,6 @@ function ResolvedAction({
         <Icon name="error" size={16} />
         {failure}
       </p>
-    </div>
-  );
-}
-
-function VersionRail({
-  application,
-  locale,
-}: {
-  application: AvailableApp;
-  locale: Locale;
-}) {
-  const copy = copyFor(locale);
-  const target = application.releasedVersionLabel ?? copy.available;
-  const label = application.installedVersionLabel
-    ? `${copy.installedVersion}: ${application.installedVersionLabel}. ${copy.availableVersion}: ${target}.`
-    : `${copy.availableVersion}: ${target}.`;
-  return (
-    <div className="version-rail" aria-label={label}>
-      <span className="version-label plate-label">{copy.version}</span>
-      {application.installedVersionLabel && (
-        <>
-          <span className="version-from">
-            {application.installedVersionLabel}
-          </span>
-          <span aria-hidden="true">→</span>
-        </>
-      )}
-      <strong
-        className={`version-to${application.installedVersionLabel ? " changed" : ""}`}
-      >
-        {target}
-      </strong>
     </div>
   );
 }

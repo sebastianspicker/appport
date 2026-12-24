@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { ClientProblem } from "../native-bridge/types";
-import { copyFor, localeFor, problemCopy, text } from "./copy";
+import {
+  copyFor,
+  deviceStatusText,
+  localeFor,
+  problemCopy,
+  text,
+} from "./copy";
 
 describe("localized copy", () => {
   it.each([
@@ -35,6 +41,15 @@ describe("localized copy", () => {
     for (const locale of ["en", "de"] as const) {
       expect(problemCopy(locale, problem)).toBe(text[locale][key]);
     }
+  });
+
+  it.each([
+    ["COMPLIANT", "Konform"],
+    ["noncompliant", "Nicht konform"],
+    ["INACTIVE", "Inaktiv"],
+    ["QUARANTINED", "QUARANTINED"],
+  ])("shows the device status %s as %s", (status, expected) => {
+    expect(deviceStatusText(status, text.de)).toBe(expected);
   });
 
   it("uses unknown copy for unexpected runtime problems", () => {

@@ -14,6 +14,11 @@ const textExtensions = new Set([
 const allowedExtensions = new Set([".css", ".html", ".js", ".woff2"]);
 // The OFL requires its notice with every copy of the fonts.
 const fontLicense = "licenses/atkinson-hyperlegible-OFL.txt";
+// The only image file. A browser runs scripts in an SVG that is opened directly, outside the
+// page's policy, so the icon may hold nothing but plain shapes.
+const favicon = "favicon.svg";
+const plainShape =
+  /<(?:svg|rect|path)(?:\s+(?:xmlns|width|height|viewBox|x|y|rx|fill|fill-rule|stroke|stroke-width|d)="[\w\s.:/#-]*")*\s*\/?>|<\/svg>/g;
 export const expectedDemoPolicy =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; media-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; worker-src 'none'; manifest-src 'none'";
 export const expectedClientPolicy =
@@ -84,10 +89,8 @@ function verifyArtifactFiles(failures, root, paths) {
     }
     if (!stats.isFile()) continue;
     const extension = extname(path).toLowerCase();
-    if (extension === ".map") failures.push(`${display} is a source map`);
-    else if (!allowedExtensions.has(extension) && !isFontLicense(display)) {
-      failures.push(`${display} has an unexpected file type`);
-    }
+    const fault = fileTypeFault(path, display, extension);
+    if (fault) failures.push(`${display} ${fault}`);
     if (!textExtensions.has(extension)) continue;
     const contents = readFileSync(path, "utf8");
     for (const [pattern, label] of forbidden) {
@@ -96,8 +99,21 @@ function verifyArtifactFiles(failures, root, paths) {
   }
 }
 
-function isFontLicense(display) {
-  return display.replaceAll("\\", "/") === `apps/web-demo/dist/${fontLicense}`;
+function fileTypeFault(path, display, extension) {
+  if (extension === ".map") return "is a source map";
+  if (isArtifact(display, favicon))
+    return isPlainDrawing(path) ? undefined : "holds more than plain shapes";
+  return allowedExtensions.has(extension) || isArtifact(display, fontLicense)
+    ? undefined
+    : "has an unexpected file type";
+}
+
+function isArtifact(display, name) {
+  return display.replaceAll("\\", "/") === `apps/web-demo/dist/${name}`;
+}
+
+function isPlainDrawing(path) {
+  return readFileSync(path, "utf8").replace(plainShape, "").trim() === "";
 }
 
 function verifyIndex(failures, artifactRoot, paths) {

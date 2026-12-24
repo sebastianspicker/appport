@@ -2,7 +2,6 @@ import { copyFor, type Locale } from "../i18n/copy";
 import type { ConfirmationHandler } from "./confirmation";
 import type { ActionState, AvailableApp } from "../native-bridge/types";
 import { isRetryable } from "./actionState";
-import { Icon } from "../ui/Icon";
 
 export function ActionButton({
   application,
@@ -18,7 +17,7 @@ export function ActionButton({
   const copy = copyFor(locale);
   return (
     <button
-      className="action-button primary"
+      className="action-button tinted"
       onClick={(event) => {
         onConfirm({ application, opener: event.currentTarget });
       }}
@@ -27,10 +26,9 @@ export function ActionButton({
         application,
         state,
         copy.retryAction,
-        copyFor(locale).reviewUpdate,
-        copyFor(locale).reviewInstall,
+        copy.update,
+        copy.install,
       )}
-      <Icon name="arrow" size={20} />
     </button>
   );
 }

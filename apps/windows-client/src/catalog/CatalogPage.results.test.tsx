@@ -37,8 +37,7 @@ const poll = () =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(2_000);
   });
-const viewButtons = () => screen.queryAllByRole("button", { name: "View" });
-const viewButton = () => screen.getByRole("button", { name: "View" });
+const card = () => screen.queryByRole("article", { name: "Firefox" });
 
 async function renderApp() {
   render(<App />);
@@ -75,8 +74,7 @@ it("offers a retry when a request fails that a refresh had already listed", asyn
   loadsAs(firefox());
   vi.mocked(native.act).mockReturnValue(request.promise);
   await renderApp();
-  await click("View");
-  await click("Review installation");
+  await click("Install");
   await click("Request installation");
   loadsAs(running);
   await click("Refresh");
@@ -86,10 +84,7 @@ it("offers a retry when a request fails that a refresh had already listed", asyn
   });
   await settle();
   await click(/Back to overview/);
-  await click("View");
-  expect(
-    screen.getByRole("button", { name: "Review installation" }),
-  ).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Install" })).toBeTruthy();
 });
 
 it("shows on its card that a request failed after its status page was closed", async () => {
@@ -99,8 +94,7 @@ it("shows on its card that a request failed after its status page was closed", a
   );
   vi.mocked(native.act).mockReturnValue(request.promise);
   await renderApp();
-  await click("View");
-  await click("Review installation");
+  await click("Install");
   await click("Request installation");
   await click(/Updates/);
   await act(async () => {
@@ -131,7 +125,7 @@ it("says why a request failed when its application has left the catalog", async 
   loadsAs();
   await poll();
   await settle();
-  expect(viewButtons()).toHaveLength(0);
+  expect(card()).toBeNull();
   expect(
     screen.getByText("Firefox · Failed. Relution rejected the request."),
   ).toBeTruthy();
@@ -236,10 +230,7 @@ it("keeps every result that arrived while a review was open", async () => {
   answers("queued");
   vi.mocked(native.act).mockResolvedValue(appAction("unknown"));
   await renderApp();
-  await act(async () => {
-    fireEvent.click(screen.getAllByRole("button", { name: "View" })[0]);
-  });
-  await click("Review installation");
+  await click("Install");
   answers("succeeded");
   loadsAs(firefox());
   await poll();
@@ -255,27 +246,13 @@ it("gives focus to the page when a status check removes the card", async () => {
   vi.mocked(native.action).mockResolvedValue(appAction("unknown"));
   await renderApp();
   await click("Check status");
-  expect(document.activeElement).toBe(viewButton());
+  expect(document.activeElement).toBe(card());
   vi.mocked(native.action).mockResolvedValue(appAction("succeeded"));
   loadsAs();
   await poll();
   await settle();
-  expect(screen.queryByRole("button", { name: "View" })).toBeNull();
+  expect(card()).toBeNull();
   expect(document.activeElement).toBe(screen.getByRole("main"));
-});
-
-it("opens a folded card again when its action ends without success", async () => {
-  loadsAs(running);
-  vi.mocked(native.action)
-    .mockResolvedValueOnce(appAction("queued"))
-    .mockResolvedValueOnce(appAction("sent"))
-    .mockResolvedValue(appAction("unknown"));
-  await renderApp();
-  await click("View");
-  await poll();
-  expect(viewButton().getAttribute("aria-expanded")).toBe("false");
-  await poll();
-  expect(viewButton().getAttribute("aria-expanded")).toBe("true");
 });
 
 it("moves focus from a status check to the card, which stays", async () => {
@@ -284,5 +261,5 @@ it("moves focus from a status check to the card, which stays", async () => {
   await renderApp();
   screen.getByRole("button", { name: "Check status" }).focus();
   await click("Check status");
-  expect(document.activeElement).toBe(viewButton());
+  expect(document.activeElement).toBe(card());
 });

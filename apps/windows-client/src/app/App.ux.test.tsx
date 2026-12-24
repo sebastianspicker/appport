@@ -169,11 +169,10 @@ it("focuses request status while its confirmed request is pending", async () => 
   const action = deferred<Awaited<ReturnType<typeof native.act>>>();
   vi.mocked(native.act).mockReturnValue(action.promise);
   render(<App />);
-  const install = await screen.findByRole("button", { name: "View" });
+  const install = await screen.findByRole("button", { name: "Install" });
   expect(screen.getByText("1 application")).toBeTruthy();
   install.focus();
   fireEvent.click(install);
-  fireEvent.click(screen.getByRole("button", { name: "Review installation" }));
   fireEvent.click(screen.getByRole("button", { name: "Request installation" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(

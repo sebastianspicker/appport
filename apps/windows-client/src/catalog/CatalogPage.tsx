@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { AppHeader } from "./AppHeader";
 import { CatalogNavigation } from "./CatalogNavigation";
 import { CatalogResults } from "./CatalogResults";
 import { copyFor, type Locale } from "../i18n/copy";
@@ -64,7 +65,10 @@ function CatalogWorkspace({
   const [task, setTask] = useScopedTask(catalog);
   const content = useRef<HTMLElement>(null);
   const focusContent = () => {
-    requestAnimationFrame(() => content.current?.focus());
+    requestAnimationFrame(() => {
+      focusInPlace(content.current);
+      document.documentElement.scrollTop = 0;
+    });
   };
   const back = () => {
     const opener = task?.opener;
@@ -73,12 +77,13 @@ function CatalogWorkspace({
     requestAnimationFrame(() => {
       if (opener?.isConnected) opener.focus();
       else {
-        const trigger = Array.from(
-          content.current?.querySelectorAll<HTMLButtonElement>(
+        const row = Array.from(
+          content.current?.querySelectorAll<HTMLElement>(
             "[data-application-id]",
           ) ?? [],
-        ).find((button) => button.dataset.applicationId === appId);
-        (trigger ?? content.current)?.focus();
+        ).find((element) => element.dataset.applicationId === appId);
+        if (row) (row.querySelector("button") ?? row).focus();
+        else focusInPlace(content.current);
       }
     });
   };
@@ -95,45 +100,32 @@ function CatalogWorkspace({
   const listVisible = !supportOpen && (!task || completedIntent !== undefined);
   // Keyboard focus is lost when the sign-in or loading page gives way to the workspace.
   useEffect(() => {
-    if (document.activeElement === document.body) content.current?.focus();
+    if (document.activeElement === document.body) focusInPlace(content.current);
   }, []);
   const focused = useRef<Element | null>(null);
   // It is also lost when an application leaves the list together with the focused control.
   useLayoutEffect(() => {
-    if (focused.current?.isConnected === false) content.current?.focus();
+    if (focused.current?.isConnected === false) focusInPlace(content.current);
   }, [catalog.apps, catalog.phase]);
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">
         {copy.skipToContent}
       </a>
-      <header className="app-header">
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">
-            A
-          </span>
-          <strong>{copy.appTitle}</strong>
-        </div>
-        <DevicePlate
-          label={copy.assignedDevice}
-          name={catalog.bootstrap?.device.name}
-          status={catalog.bootstrap?.device.status}
-        />
-        <div className="header-actions">
-          <button
-            className="support-link text-button"
-            aria-current={supportOpen ? "page" : undefined}
-            onClick={() => {
-              setSupportOpen(true);
-              setTask(undefined);
-              focusContent();
-            }}
-          >
-            {copy.support}
-          </button>
-          {sessionControls}
-        </div>
-      </header>
+      <AppHeader device={catalog.bootstrap?.device} locale={locale}>
+        <button
+          className="text-button"
+          aria-current={supportOpen ? "page" : undefined}
+          onClick={() => {
+            setSupportOpen(true);
+            setTask(undefined);
+            focusContent();
+          }}
+        >
+          {copy.support}
+        </button>
+        {sessionControls}
+      </AppHeader>
       <main
         className="content-pane"
         id="main-content"
@@ -145,6 +137,19 @@ function CatalogWorkspace({
         <header className="content-header">
           <h1>{supportOpen ? copy.support : copy.software}</h1>
           <p>{supportOpen ? copy.supportSummary : copy.summary}</p>
+          <button
+            className="refresh-button text-button"
+            disabled={catalog.phase === "loading"}
+            hidden={supportOpen}
+            onClick={() => {
+              if (!task?.submitted) setTask(undefined);
+              if (listVisible) catalog.dismissResults();
+              void catalog.load(catalog.view, true, true);
+            }}
+          >
+            <Icon name="updates" size={20} />
+            {copy.refresh}
+          </button>
         </header>
         {sessionWarning && <SessionWarning message={sessionWarning} />}
         <div className="catalog-taskbar">
@@ -160,19 +165,7 @@ function CatalogWorkspace({
               if (view !== catalog.view) catalog.selectView(view);
             }}
           />
-          <button
-            className="refresh-button text-button"
-            disabled={catalog.phase === "loading"}
-            hidden={supportOpen}
-            onClick={() => {
-              if (!task?.submitted) setTask(undefined);
-              if (listVisible) catalog.dismissResults();
-              void catalog.load(catalog.view, true, true);
-            }}
-          >
-            <Icon name="updates" size={20} />
-            {copy.refresh}
-          </button>
+          {listVisible && <CatalogToolbar catalog={catalog} locale={locale} />}
         </div>
         <div hidden={supportOpen}>
           <CatalogBody
@@ -196,29 +189,9 @@ function CatalogWorkspace({
   );
 }
 
-function DevicePlate({
-  label,
-  name,
-  status,
-}: {
-  label: string;
-  name: string | undefined;
-  status: string | undefined;
-}) {
-  return (
-    <p className="device-plate">
-      <span className="plate-label">{label}</span>
-      <span className="device-plate-name">{name}</span>
-      {status && (
-        <span
-          className="device-plate-status"
-          data-compliant={status.toUpperCase() === "COMPLIANT"}
-        >
-          {status}
-        </span>
-      )}
-    </p>
-  );
+/** Focusing the page must not scroll it: a long list would push the header out of view. */
+function focusInPlace(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true });
 }
 
 function SessionWarning({ message }: { message: string }) {
@@ -302,13 +275,6 @@ function CatalogBody({
             )}
             locale={locale}
           />
-          <CatalogToolbar catalog={catalog} locale={locale} />
-          <div className="catalog-columns" aria-hidden="true">
-            <span>{copy.application}</span>
-            <span>{copy.source}</span>
-            <span>{copy.version}</span>
-            <span />
-          </div>
           <CatalogResults
             catalog={catalog}
             locale={locale}

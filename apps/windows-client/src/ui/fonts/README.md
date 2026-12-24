@@ -1,7 +1,7 @@
 # Bundled fonts
 
-Appport sets language in Atkinson Hyperlegible Next and machine strings (versions,
-action IDs, serials, device names, labels) in Atkinson Hyperlegible Mono. Both were
+Appport sets text in Atkinson Hyperlegible Next and the strings that people read to
+IT (action IDs, serials, device and user names) in Atkinson Hyperlegible Mono. Both were
 designed for character disambiguation (0/O, 1/l/I), which matters when people read
 identifiers aloud to IT. The files load from the application itself, with Segoe UI
 and Cascadia Mono as fallbacks.

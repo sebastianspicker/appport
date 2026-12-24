@@ -1,14 +1,14 @@
 .skip-link {
   position: fixed;
   z-index: 30;
-  top: var(--space-3);
+  top: var(--space-2);
   left: var(--space-3);
   padding: var(--space-3) var(--space-5);
   transform: translateY(-160%);
-  border-radius: var(--radius-1);
-  background: var(--ink);
-  color: var(--on-ink);
-  font-weight: 700;
+  border-radius: var(--radius-control);
+  background: var(--brand);
+  color: var(--on-brand);
+  font-weight: 600;
 }
 
 .skip-link:focus {
@@ -21,196 +21,120 @@
   min-height: 100vh;
 }
 
-/* Top band: brand, the device plate, then Support and Account. */
+/* Stays in view: it names the PC that every request on this page is for. */
 .app-header {
+  position: sticky;
+  z-index: 20;
+  top: 0;
   display: flex;
   align-items: center;
   gap: var(--space-6);
-  min-height: 64px;
+  min-height: var(--header-height);
   padding: var(--space-2) var(--inline);
-  border-bottom: var(--stroke) solid var(--rule);
-  background: var(--plate);
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
 }
 
-.brand-lockup {
+/* The descenders of the three p's would otherwise pull the name off its line. */
+.app-header .wordmark {
+  margin-top: 3px;
+}
+
+.device {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
-}
-
-.brand-lockup strong {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-/* Ink square with a yellow notch: the same mark that flags the active view. */
-.brand-mark {
-  position: relative;
-  display: grid;
-  flex: 0 0 auto;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border-radius: var(--radius-1);
-  background: var(--ink);
-  color: var(--on-ink);
-  font-size: 20px;
-  font-weight: 800;
-  line-height: 1;
-}
-
-.brand-mark::after {
-  position: absolute;
-  right: 5px;
-  bottom: 4px;
-  left: 5px;
-  height: 3px;
-  background: var(--signal);
-  content: "";
-}
-
-/* Device plate: a segmented asset label for the PC this catalog belongs to. */
-.device-plate {
-  display: flex;
-  align-items: stretch;
-  min-width: 0;
-  margin: 0;
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-}
-
-.device-plate > span {
-  display: flex;
-  align-items: center;
-  min-height: 32px;
-  padding: 0 var(--space-3);
-}
-
-.device-plate > span + span {
-  border-left: var(--stroke) solid var(--rule-strong);
-}
-
-.device-plate .plate-label {
-  background: var(--sunken);
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--line);
   color: var(--ink-2);
 }
 
-.device-plate-name {
+.device-name {
   min-width: 0;
   overflow: hidden;
-  font-size: var(--type-small);
-  font-weight: 700;
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.device-plate-status {
-  gap: var(--space-2);
-  color: var(--ink-2);
-  font-size: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.device-plate-status::before {
-  width: 8px;
-  height: 8px;
-  background: var(--ink-3);
-  content: "";
-}
-
-.device-plate-status[data-compliant="true"]::before {
-  background: var(--ok);
+.device-alert {
+  flex: 0 0 auto;
+  padding: 2px var(--space-2);
+  border-radius: 6px;
+  background: var(--attention-tint);
+  color: var(--attention);
+  font-size: var(--type-small);
+  font-weight: 600;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  margin-right: calc(-1 * var(--space-3));
   margin-left: auto;
 }
 
-.header-actions > button,
-.session-controls .account-button {
-  min-height: 40px;
-  padding: 0 var(--space-3);
-  border: 0;
-  background: transparent;
+.header-actions .text-button {
   color: var(--ink);
-  font-weight: 600;
 }
 
-.header-actions > button:hover,
-.session-controls .account-button:hover {
-  background: var(--sunken);
+/* An outlined button ends at the content edge; a text button is allowed past it. */
+.header-actions > .session-controls > .secondary {
+  margin-right: var(--space-3);
 }
 
-.header-actions > button[aria-current] {
-  box-shadow:
-    inset 0 -1px 0 var(--ink),
-    inset 0 -5px 0 var(--signal);
+.header-actions .text-button[aria-current],
+.header-actions .text-button[aria-expanded="true"] {
+  background: var(--brand-tint);
+  color: var(--brand);
 }
 
-/* View tabs sit on the ledger's top rule; the active one carries the yellow mark. */
 .catalog-navigation {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6);
+  gap: var(--space-1);
 }
 
 .nav-item {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  min-height: 48px;
-  padding: 0 var(--space-1);
+  padding: 0 var(--space-4);
   border: 0;
-  border-radius: 0;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink-2);
-  font-size: var(--type-lead);
-  font-weight: 700;
-  text-align: left;
+  font-weight: 600;
 }
 
 .nav-item:hover {
+  background: var(--panel);
   color: var(--ink);
 }
 
 .nav-item.active {
+  background: var(--panel);
+  box-shadow: inset 0 0 0 2px var(--brand);
   color: var(--ink);
-}
-
-.nav-item.active::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 5px;
-  border-bottom: 1px solid var(--ink);
-  background: var(--signal);
-  content: "";
 }
 
 .nav-count {
   min-width: 24px;
-  padding: 1px var(--space-1);
-  border-radius: var(--radius-1);
-  background: var(--sunken);
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--line);
   color: var(--ink);
-  font-family: var(--font-mono);
   font-size: var(--type-small);
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  line-height: 22px;
   text-align: center;
 }
 
 .nav-count.attention {
-  background: var(--signal);
-  color: var(--on-signal);
+  background: var(--brand);
+  color: var(--on-brand);
 }

@@ -46,8 +46,16 @@ describe("interactive demo", () => {
     fireEvent.click(
       within(drawpad as HTMLElement).getByRole("button", { name: "Install" }),
     );
-    expect(screen.getByRole("dialog")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Review installation" }),
+    );
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Request installation" }),
+    );
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Installation status" }),
+    );
     expect(screen.getByText("Queued")).toBeTruthy();
     expect(screen.getByRole("progressbar")).toBeTruthy();
     act(() => vi.advanceTimersByTime(700));
@@ -56,6 +64,11 @@ describe("interactive demo", () => {
     expect(screen.getByText("Succeeded")).toBeTruthy();
     act(() => vi.advanceTimersByTime(900));
     expect(screen.queryByRole("heading", { name: "Drawpad" })).toBeNull();
+    expect(document.activeElement?.textContent).toContain(
+      "Drawpad · Installation confirmed",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText(/Installation confirmed/)).toBeNull();
   });
 
   it("says nothing is left when no search or filter is set", () => {
@@ -67,7 +80,7 @@ describe("interactive demo", () => {
         .getByRole("heading", { name })
         .closest("article") as HTMLElement;
       fireEvent.click(within(card).getByRole("button", { name: "Update" }));
-      fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      fireEvent.click(screen.getByRole("button", { name: "Request update" }));
       act(() => vi.advanceTimersByTime(3_000));
     }
     expect(screen.getByText("Nothing here right now.")).toBeTruthy();
@@ -83,50 +96,41 @@ describe("interactive demo", () => {
     expect(card?.querySelector("button")).toBeNull();
   });
 
-  it("cancels the modal without starting an action and restores focus", () => {
-    render(<App />);
-    const drawpad = screen
-      .getByRole("heading", { name: "Drawpad" })
-      .closest("article");
-    const install = within(drawpad as HTMLElement).getByRole("button", {
-      name: "Install",
-    });
-    install.focus();
-    fireEvent.click(install);
-    expect(screen.getByRole("dialog").tagName).toBe("DIALOG");
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Cancel" }),
-    );
-    fireEvent(
-      screen.getByRole("dialog"),
-      new Event("cancel", { cancelable: true }),
-    );
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("progressbar")).toBeNull();
-    expect(document.activeElement).toBe(install);
-  });
-
-  it("moves focus to the card when confirming removes the opener", () => {
-    render(<App />);
-    const drawpad = screen
+  const row = () =>
+    screen
       .getByRole("heading", { name: "Drawpad" })
       .closest("article") as HTMLElement;
-    const install = within(drawpad).getByRole("button", { name: "Install" });
-    install.focus();
-    fireEvent.click(install);
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    expect(install.isConnected).toBe(false);
-    expect(document.activeElement).toBe(drawpad);
+  const requestDrawpad = () => {
+    fireEvent.click(within(row()).getByRole("button", { name: "Install" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Request installation" }),
+    );
+  };
+
+  it("cancels the review without starting an action and restores focus", () => {
+    render(<App />);
+    fireEvent.click(within(row()).getByRole("button", { name: "Install" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(document.activeElement).toBe(
+      within(row()).getByRole("button", { name: "Install" }),
+    );
+  });
+
+  it("shows a running request on its row after going back", () => {
+    render(<App />);
+    requestDrawpad();
+    fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
+    expect(within(row()).getByRole("progressbar")).toBeTruthy();
+    expect(document.activeElement).toBe(row());
   });
 
   it("moves focus to the list when the finished card with the focus leaves it", () => {
     vi.useFakeTimers();
     render(<App />);
-    const card = screen
-      .getByRole("heading", { name: "Drawpad" })
-      .closest("article") as HTMLElement;
-    fireEvent.click(within(card).getByRole("button", { name: "Install" }));
-    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    requestDrawpad();
+    fireEvent.click(screen.getByRole("button", { name: "Back to overview" }));
+    const card = row();
     act(() => {
       vi.advanceTimersByTime(3_000);
     });
@@ -134,6 +138,16 @@ describe("interactive demo", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("region", { name: "Approved software" }),
     );
+  });
+
+  it("leaves a review when the view changes", () => {
+    render(<App />);
+    fireEvent.click(within(row()).getByRole("button", { name: "Install" }));
+    fireEvent.click(screen.getByRole("button", { name: /updates \(2\)/i }));
+    expect(
+      screen.queryByRole("heading", { name: "Review installation" }),
+    ).toBeNull();
+    expect(screen.getByRole("heading", { name: "Canvas Pro" })).toBeTruthy();
   });
 
   it("renders the complete demo chrome in German", () => {

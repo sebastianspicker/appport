@@ -46,10 +46,10 @@ describe("App journeys", () => {
     expect(
       (await screen.findByRole("button", { name: "Updates (1)" })).className,
     ).toContain("active");
-    fireEvent.click(screen.getByRole("button", { name: "View" }));
     expect(
-      screen.getByLabelText("Installed version: 127. Available version: 128."),
-    ).toBeTruthy();
+      screen.getByRole("article", { name: "Microsoft Edge" }).textContent,
+    ).toContain("Available version: 128Installed: 127");
+    expect(screen.getByRole("button", { name: "Update" })).toBeTruthy();
     const available = screen.getByRole("button", { name: "Available (0)" });
     expect(available.className).not.toContain("active");
     fireEvent.click(available);
@@ -119,10 +119,7 @@ describe("App journeys", () => {
     );
     expect(native.openRelutionPortal).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(await screen.findByRole("button", { name: "View" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Review installation" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Install" }));
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Review installation" }),
     );
@@ -133,7 +130,7 @@ describe("App journeys", () => {
     ).toBeNull();
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        screen.getByRole("button", { name: "View" }),
+        screen.getByRole("button", { name: "Install" }),
       ),
     );
   });

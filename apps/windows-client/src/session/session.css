@@ -3,12 +3,10 @@
   align-items: center;
 }
 
-/* Signed out: an ink plate that says what Appport is, beside the form. */
 .signed-out-shell {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
   min-height: 100vh;
-  background: var(--paper);
 }
 
 .signed-out-shell > .sign-out-warning {
@@ -16,106 +14,44 @@
   border-radius: 0;
 }
 
+/* Signed out: the product name and one form. */
 .connect-wrap {
   display: grid;
-  grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr);
-  min-height: 100%;
-}
-
-.connect-intro {
-  display: flex;
-  flex-direction: column;
+  align-content: center;
+  justify-items: center;
   gap: var(--space-6);
-  padding: var(--space-10);
-  border-right: var(--stroke) solid var(--rule);
-  background: var(--night);
-  color: var(--night-text);
-}
-
-.connect-intro .brand-mark {
-  --ink: var(--night-text);
-  --on-ink: var(--night);
-}
-
-.connect-brand {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.connect-brand strong {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.connect-pitch {
-  max-width: 18ch;
-  margin: auto 0 0;
-  font-size: var(--type-display);
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.1;
-}
-
-.connect-steps {
-  display: grid;
-  gap: var(--space-3);
-  max-width: 40ch;
-  margin: 0;
-  padding: var(--space-5) 0 0;
-  border-top: var(--stroke) solid var(--night-rule);
-  color: var(--night-text-2);
-  font-size: var(--type-small);
-  list-style: none;
-  counter-reset: step;
-}
-
-.connect-steps li {
-  display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
-  counter-increment: step;
-}
-
-.connect-steps li::before {
-  color: var(--signal);
-  font-family: var(--font-mono);
-  font-weight: 700;
-  content: "0" counter(step);
+  padding: var(--space-6) var(--space-4);
 }
 
 .connect-panel {
   display: grid;
-  align-content: center;
-  justify-self: center;
-  gap: var(--space-5);
-  width: min(100%, 520px);
-  padding: var(--space-10);
+  gap: var(--space-2);
+  width: min(100%, 460px);
+  padding: var(--space-6) var(--space-8);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
 }
 
 .connect-panel h1 {
-  font-size: var(--type-page);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  font-size: var(--type-title);
 }
 
 .connect-panel > p {
-  margin: calc(-1 * var(--space-3)) 0 0;
   color: var(--ink-2);
+  font-size: var(--type-small);
 }
 
 .connect-form {
   display: grid;
-  width: 100%;
-  gap: var(--space-4);
+  gap: var(--space-3);
+  margin-top: var(--space-2);
 }
 
 .connect-form label {
   display: grid;
-  gap: var(--space-2);
-  color: var(--ink);
-  font-weight: 700;
+  gap: var(--space-1);
+  font-weight: 600;
 }
 
 .connect-form input {
@@ -123,9 +59,9 @@
   min-width: 0;
   height: var(--control-height);
   padding: 0 var(--space-3);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--panel);
   color: var(--ink);
   font-family: var(--font-mono);
   font-feature-settings: "zero" 1;
@@ -133,16 +69,17 @@
 }
 
 .connect-form input:focus-visible {
-  border-color: var(--ink);
+  outline-offset: 1px;
 }
 
 .connect-form input:disabled {
+  border-color: var(--line);
   background: var(--sunken);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 .connect-form input:hover:not(:disabled) {
-  border-color: var(--ink);
+  border-color: var(--brand);
 }
 
 .connect-form small {
@@ -152,20 +89,22 @@
 }
 
 .connect-form .primary {
-  min-height: 48px;
-  margin-top: var(--space-2);
+  margin-top: var(--space-1);
 }
 
-.connect-error strong {
-  font-weight: 700;
+.connect-token {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
 }
 
 .portal-link {
-  min-height: var(--control-height);
   padding: 0 var(--space-4);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--panel);
   color: var(--ink);
   font-weight: 600;
 }
@@ -176,19 +115,14 @@
 
 .token-guidance,
 .connect-status {
-  margin: 0;
   color: var(--ink-2);
   font-size: var(--type-small);
-  line-height: 1.5;
 }
 
 /* Account dialog. */
-.account-dialog {
-  gap: var(--space-5);
-}
-
 .account-dialog[open] {
   display: grid;
+  gap: var(--space-5);
 }
 
 .account-header {
@@ -198,95 +132,40 @@
   gap: var(--space-4);
 }
 
-.account-header .secondary {
-  min-height: 40px;
-  padding: 0 var(--space-4);
-}
-
 .account-identity {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4) 0;
-  border-block: var(--stroke) solid var(--ink);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
 }
 
 .account-identity strong {
-  font-size: var(--type-lead);
+  font-size: var(--type-name);
   overflow-wrap: anywhere;
 }
 
 .account-identity p {
-  margin: 0;
   color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
   font-size: var(--type-small);
-  overflow-wrap: anywhere;
+}
+
+.account-identity code {
+  color: var(--ink);
 }
 
 .account-settings {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-3);
   min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
 }
 
-.replace-token {
-  border-bottom: var(--stroke) solid var(--rule);
-}
-
-.replace-token summary {
-  display: flex;
-  align-items: center;
-  min-height: var(--control-height);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.replace-token summary:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .replace-token .connect-form {
-  padding: var(--space-2) 0 var(--space-5);
+  padding-bottom: var(--space-4);
 }
 
 .account-actions {
   display: flex;
   justify-content: flex-end;
-}
-
-@media (width <= 900px) {
-  .connect-wrap {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .connect-intro {
-    gap: var(--space-4);
-    padding: var(--space-6) var(--gutter, 24px);
-  }
-
-  .connect-pitch {
-    max-width: 24ch;
-    margin-top: var(--space-2);
-    font-size: var(--type-page);
-  }
-
-  .connect-panel {
-    justify-self: center;
-    padding: var(--space-8) 24px var(--space-10);
-  }
-}
-
-@media (width <= 560px) {
-  .connect-steps {
-    display: none;
-  }
-
-  .connect-panel {
-    padding: var(--space-6) 16px var(--space-8);
-  }
 }

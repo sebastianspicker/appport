@@ -1,7 +1,7 @@
 # README screenshots
 
 The [README tour](../../../README.md#screenshot-tour) shows the browser demo running
-in Chromium 153 with Playwright 1.62.1 on macOS. All software, user, device, serial,
+in headless Chromium 159 on macOS. All software, user, device, serial,
 and network details are fictional. These captures show the browser interface;
 they do not establish native Windows behavior.
 
@@ -15,7 +15,7 @@ on another operating system.
 | --- | --- |
 | [Available](available.png) | Initial Available catalog, all sources, empty search |
 | [Updates](updates.png) | Initial Updates catalog in dark mode |
-| [Confirmation](confirmation.png) | Drawpad's Install confirmation, with Cancel focused |
+| [Confirmation](confirmation.png) | The review that Install opens for Drawpad |
 | [Support](support.png) | Initial Updates catalog with Demo support details expanded |
 
 ## Refresh the tour
@@ -34,6 +34,6 @@ all four images in the README.
 
 Check the interface at a narrow width too. The current tour was also checked at
 390 × 844. Exercise search, source filters, empty results, the locked example, and
-support details. For an install, check Cancel and Escape, then confirm and watch
-Queued, Verifying installation, and Succeeded. The completed card should disappear, and a reload
-should restore it.
+support details. For an install, check Cancel, then request the installation and watch
+Queued, Verifying installation, and Succeeded. The receipt should appear, the completed
+card should disappear, and a reload should restore it.

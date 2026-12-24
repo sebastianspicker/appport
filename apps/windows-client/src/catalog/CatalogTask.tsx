@@ -46,7 +46,8 @@ export function CatalogTask({
   return (
     <section className="catalog-task" aria-labelledby="task-title">
       <button className="task-back text-button" onClick={onBack}>
-        ← {copy.back}
+        <Icon name="back" size={18} />
+        {copy.back}
       </button>
       <div className="task-body">
         <AppIcon
@@ -62,18 +63,7 @@ export function CatalogTask({
           </h2>
           <p className="task-identity">{application.name}</p>
           <p>{application.description ?? copy.approvedForDevice}</p>
-          <dl className="task-facts">
-            <div>
-              <dt>
-                {task.submitted ? copy.reviewedVersion : copy.targetVersion}
-              </dt>
-              <dd>{application.releasedVersionLabel ?? copy.available}</dd>
-            </div>
-            <div>
-              <dt>{copy.forDevice}</dt>
-              <dd>{task.deviceName}</dd>
-            </div>
-          </dl>
+          <TaskFacts task={task} locale={locale} />
           <TaskRefreshState catalog={catalog} locale={locale} />
           {task.submitted ? (
             <TaskActionFeedback
@@ -119,6 +109,49 @@ export function CatalogTask({
       </div>
     </section>
   );
+}
+
+/** What exactly is requested, and for which PC. */
+function TaskFacts({
+  task: { application, deviceName, submitted },
+  locale,
+}: {
+  task: CatalogTaskState;
+  locale: Locale;
+}) {
+  const copy = copyFor(locale);
+  return (
+    <dl className="facts task-facts">
+      <div>
+        <dt>{submitted ? copy.reviewedVersion : copy.targetVersion}</dt>
+        <dd>{application.releasedVersionLabel ?? copy.available}</dd>
+      </div>
+      {application.installedVersionLabel && (
+        <div>
+          <dt>{copy.installedVersion}</dt>
+          <dd>{application.installedVersionLabel}</dd>
+        </div>
+      )}
+      <div>
+        <dt>{copy.forDevice}</dt>
+        <dd>
+          <code>{deviceName}</code>
+        </dd>
+      </div>
+      <div>
+        <dt>{copy.source}</dt>
+        <dd>{sourceLabel(application.source)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+function sourceLabel(source: AvailableApp["source"]) {
+  return source === "windows_msi"
+    ? "MSI"
+    : source === "windows_exe"
+      ? "EXE"
+      : "Winget";
 }
 
 export function SuccessReceipt({

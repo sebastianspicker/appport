@@ -1,160 +1,32 @@
+/* Closed by default: the tour is about the catalog. */
 .support-panel {
-  max-width: 880px;
-  margin-top: var(--space-10);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  background: var(--plate);
-  scroll-margin-top: var(--space-6);
+  max-width: 760px;
+  margin-top: var(--space-6);
+  padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  scroll-margin-top: calc(var(--header-height) + var(--space-4));
 }
 
-.support-summary {
+.support-panel summary {
+  width: 100%;
+}
+
+.support-panel summary > span {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: 64px;
-  padding: var(--space-4) var(--space-6);
-  cursor: pointer;
-  list-style: none;
-}
-
-.support-summary::-webkit-details-marker {
-  display: none;
-}
-
-.support-summary::after {
-  flex: 0 0 auto;
-  width: 10px;
-  height: 10px;
-  transform: rotate(45deg);
-  border-right: 2px solid var(--ink);
-  border-bottom: 2px solid var(--ink);
-  transition: transform var(--duration-2) var(--ease-out);
-  content: "";
-}
-
-details[open] > .support-summary::after {
-  transform: rotate(225deg);
-}
-
-.support-summary > span {
-  display: grid;
-  gap: 2px;
-}
-
-.support-summary strong {
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.support-summary span span {
-  color: var(--ink-2);
-}
-
-.support-summary:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-/* The full rating plate: every field stamped, read in pairs. */
-.support-details {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0 var(--space-6) var(--space-6);
-  border-top: var(--stroke) solid var(--ink);
-}
-
-.support-details div {
-  display: grid;
-  align-content: start;
-  gap: 2px;
-  min-width: 0;
-  padding: var(--space-3) var(--space-4) var(--space-3) 0;
-  border-bottom: var(--stroke) solid var(--rule);
-}
-
-.support-details > :nth-child(even) {
-  padding-left: var(--space-4);
-  border-left: var(--stroke) solid var(--rule);
-}
-
-.support-details dt,
-.confirmation dt {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.support-details dd,
-.confirmation dd {
-  min-width: 0;
-  margin: 0;
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-/* Dialog: a plate lifted off the page: a ruled frame, one shadow, no blur. */
-.confirmation {
-  width: min(calc(100% - 32px), 460px);
-  max-height: calc(100dvh - 48px);
-  overflow-y: auto;
-  padding: var(--space-6);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-2);
-  background: var(--plate);
-  color: var(--ink);
-  box-shadow: var(--shadow-dialog);
-}
-
-.confirmation[open] {
-  animation: dialog-in var(--duration-2) var(--ease-out);
-}
-
-.confirmation::backdrop {
-  background: var(--scrim);
-}
-
-.confirmation h2 {
-  margin-bottom: var(--space-4);
-  font-size: var(--type-title);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
-}
-
-.confirmation dl {
-  display: grid;
-  margin: 0;
-  border-block: var(--stroke) solid var(--ink);
-}
-
-.confirmation dl div {
-  display: grid;
-  grid-template-columns: minmax(96px, 120px) minmax(0, 1fr);
   align-items: baseline;
-  gap: var(--space-3);
-  padding: var(--space-2) 0;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
 }
 
-.confirmation dl div + div {
-  border-top: var(--stroke) solid var(--rule);
-}
-
-.dialog-note {
-  margin: var(--space-4) 0 0;
+.support-panel summary span span {
   color: var(--ink-2);
   font-size: var(--type-small);
+  font-weight: 400;
 }
 
-.dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-top: var(--space-6);
+.support-details {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: var(--space-3) 0 var(--space-3) var(--space-5);
 }

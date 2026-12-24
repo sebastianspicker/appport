@@ -1,58 +1,57 @@
 @import url("./catalog-status.css");
 @import url("./catalog-task.css");
 
-/* Storefront and the dedicated request task share one content column. */
+/* List, review, and support share one column. */
 .content-pane {
   min-width: 0;
-  padding: var(--space-8) var(--inline) var(--space-12);
+  padding: var(--space-5) var(--inline) var(--space-10);
 }
 
 .content-pane:focus {
   outline: none;
-  box-shadow: none;
 }
 
 .content-header {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
-  margin-bottom: var(--space-5);
+  align-items: center;
+  gap: var(--space-4);
+  min-height: var(--control-height);
+  margin-bottom: var(--space-2);
 }
 
 .content-header h1 {
-  font-size: var(--type-page);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  flex: 0 0 auto;
 }
 
 .content-header p {
-  margin: 0;
+  flex: 1;
+  min-width: 0;
+  padding-top: 5px;
   color: var(--ink-2);
-}
-
-.catalog-taskbar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: var(--space-5);
-  margin-bottom: var(--space-5);
-  border-bottom: var(--stroke) solid var(--rule);
+  font-size: var(--type-small);
+  line-height: 1.35;
 }
 
 .refresh-button {
-  min-height: 40px;
-  margin-bottom: var(--space-1);
-  padding: 0 var(--space-3);
-  color: var(--ink-2);
-  font-size: var(--type-small);
+  flex: 0 0 auto;
+  margin-right: calc(-1 * var(--space-3));
 }
 
-/* Search and source filter. */
+/* Views, search, and source share one row; the filtered count gets its own. */
+.catalog-taskbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin-bottom: var(--space-4);
+}
+
 .toolbar {
   display: flex;
+  flex: 1;
+  justify-content: flex-end;
   gap: var(--space-3);
+  min-width: 0;
 }
 
 .search-field,
@@ -63,32 +62,30 @@
   min-width: 0;
   height: var(--control-height);
   padding: 0 var(--space-3);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  background: var(--plate);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-control);
+  background: var(--panel);
   color: var(--ink-2);
 }
 
 .search-field {
   flex: 1;
-  max-width: 460px;
+  max-width: 420px;
 }
 
 .source-field {
-  flex: 0 1 200px;
+  flex: 0 0 148px;
 }
 
 .search-field:hover,
 .source-field:hover {
-  border-color: var(--ink);
+  border-color: var(--brand);
 }
 
 .search-field:focus-within,
 .source-field:focus-within {
-  border-color: var(--ink);
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 5px var(--signal);
+  outline: 3px solid var(--brand);
+  outline-offset: 1px;
 }
 
 .search-field input,
@@ -106,345 +103,133 @@
   cursor: pointer;
 }
 
-.search-field input:focus-visible,
-.source-field select:focus-visible {
-  box-shadow: none;
+.search-field input {
+  text-overflow: ellipsis;
 }
 
 .search-field input::placeholder {
-  color: var(--ink-3);
+  color: var(--ink-2);
   opacity: 1;
 }
 
 .source-field option {
-  background: var(--plate);
+  background: var(--panel);
   color: var(--ink);
 }
 
-.catalog-result-bar {
+.result-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 40px;
-  margin-top: var(--space-2);
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.catalog-result-bar p {
-  margin: 0;
-}
-
-.catalog-result-bar .text-button {
-  min-height: 36px;
-  padding: 0 var(--space-2);
-  font-family: var(--font-text);
+  flex-basis: 100%;
+  gap: var(--space-2);
+  color: var(--ink-2);
   font-size: var(--type-small);
-  letter-spacing: 0;
-  text-decoration: underline;
-  text-transform: none;
-  text-underline-offset: 3px;
 }
 
-/* The ledger: Application · Source · Version · action. */
-.catalog-columns,
+.result-bar .text-button {
+  min-height: 32px;
+}
+
+.catalog-list {
+  overflow: clip;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
 .card {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 88px minmax(120px, 210px) 96px;
-  column-gap: var(--space-5);
-}
-
-.catalog-columns {
-  padding: var(--space-2) 0;
-  border-bottom: var(--stroke) solid var(--ink);
-}
-
-.catalog-columns span {
-  color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-/* Column heads only make sense above rows. */
-.catalog-columns:has(+ .state) {
-  display: none;
-}
-
-.card {
-  position: relative;
+  grid-template-columns: 44px minmax(0, 1fr) minmax(0, 228px) 136px;
   align-items: center;
-  min-height: 80px;
-  padding: var(--space-3) 0;
-  border-bottom: var(--stroke) solid var(--rule);
+  column-gap: var(--space-4);
+  min-height: 76px;
+  padding: var(--space-2) var(--space-4);
 }
 
-.card.selected,
-.card:has(> .app-details:not([hidden])) {
-  padding-bottom: 0;
-  border-bottom-color: var(--ink);
+.card + .card {
+  border-top: 1px solid var(--line);
 }
 
-.app-identity {
-  display: flex;
-  align-items: center;
-  gap: var(--space-4);
-  min-width: 0;
+/* The list clips its corners, so the ring sits inside the row. */
+.card:focus-visible {
+  outline-offset: -3px;
 }
 
 .app-icon {
-  width: 48px;
-  height: 48px;
-  flex: 0 0 48px;
-  border-radius: var(--radius-2);
+  width: 44px;
+  height: 44px;
   background-position: center;
   background-repeat: no-repeat;
   background-size: contain;
 }
 
-/* Letter tile for apps without an icon: a stamped initial, not a color blob. */
+/* An application without an icon shows an empty slot with its initial. */
 .app-icon.placeholder {
   display: grid;
   place-items: center;
-  border: var(--stroke) solid var(--rule);
-  background: var(--sunken);
+  border: 2px solid var(--line);
+  border-radius: 10px;
   color: var(--ink-2);
-  font-family: var(--font-mono);
   font-size: var(--type-title);
-  font-weight: 700;
+  font-weight: 600;
 }
 
-.card-identity {
+.app-identity {
   min-width: 0;
 }
 
-.card-identity h2 {
-  font-size: var(--type-lead);
-  font-weight: 700;
-  line-height: 1.3;
+.app-identity h2 {
+  font-size: var(--type-name);
   overflow-wrap: anywhere;
 }
 
-.app-publisher,
-.app-description {
-  margin: 0;
+.app-identity p {
+  overflow: hidden;
   color: var(--ink-2);
   font-size: var(--type-small);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
-.app-publisher {
-  color: var(--ink);
-}
-
-/* Source repeats in the byline only where its column is hidden. */
-.publisher-source {
-  display: none;
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.app-description {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-
-.row-source {
-  justify-self: start;
-  padding: 2px var(--space-2);
-  border: var(--stroke) solid var(--rule-strong);
-  border-radius: var(--radius-1);
-  color: var(--ink-2);
-  font-family: var(--font-mono);
-  font-size: var(--type-label);
-  font-weight: 600;
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
-}
-
-.row-version,
-.version-rail {
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .row-version {
   min-width: 0;
-  font-size: var(--type-small);
-  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+}
+
+.row-version strong,
+.version-installed {
+  display: block;
   overflow-wrap: anywhere;
 }
 
-.version-from {
-  color: var(--ink-3);
+.version-installed {
+  color: var(--ink-2);
+  font-size: var(--type-small);
 }
 
-/* The version that will change carries the yellow mark. */
-.version-to.changed {
-  padding: 0 3px;
-  background: var(--signal);
-  color: var(--on-signal);
-  box-decoration-break: clone;
-}
-
-.view-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-  justify-self: end;
-  padding: 0 var(--space-2) 0 var(--space-3);
-  border: 0;
-  border-radius: var(--radius-1);
-  background: transparent;
-  color: var(--ink);
-  font-weight: 700;
-}
-
-.view-button:hover {
-  background: var(--sunken);
-}
-
-.view-button .icon {
-  transition: transform var(--duration-2) var(--ease-out);
-}
-
-.view-button[aria-expanded="true"] .icon {
-  transform: rotate(90deg);
-}
-
-/* Opened row: a plate of facts and the next step, aligned under the name. */
-.app-details {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-4) var(--space-8);
-  grid-column: 1 / -1;
-  margin-top: var(--space-3);
-  padding: var(--space-4) var(--space-5) var(--space-4) 64px;
-  border-top: var(--stroke) dashed var(--rule-strong);
-  background: var(--sunken);
-}
-
-.app-details[hidden] {
-  display: none;
-}
-
-.detail-device {
+.row-action {
   display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  margin: 0;
 }
 
-.detail-device dd {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-  font-size: var(--type-small);
-  font-weight: 700;
-  overflow-wrap: anywhere;
-}
-
-.app-action {
-  display: flex;
-  align-items: center;
-  flex: 1;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--space-4) var(--space-6);
-  min-width: 0;
+.row-action > button {
+  padding-inline: var(--space-2);
 }
 
 .card > .inline-error {
-  grid-column: 1 / -1;
-  margin-top: var(--space-2);
+  grid-column: 2 / -1;
+  margin-block: var(--space-2);
 }
 
-@media (width <= 860px) {
-  .app-shell {
-    --gutter: 24px;
-  }
-
-  .catalog-columns,
-  .card {
-    grid-template-columns: minmax(0, 1fr) minmax(96px, 160px) 88px;
-  }
-
-  .catalog-columns span:nth-child(2),
-  .row-source {
-    display: none;
-  }
-
-  .publisher-source {
-    display: inline;
-  }
-
-  .app-details {
-    padding-left: var(--space-5);
-  }
-}
-
-@media (width <= 560px) {
-  .app-shell {
-    --gutter: 16px;
-  }
-
-  .content-pane {
-    padding-top: var(--space-6);
-  }
-
-  .catalog-taskbar {
-    align-items: flex-start;
-    flex-wrap: wrap;
-    gap: 0;
-  }
-
-  .catalog-navigation {
-    gap: var(--space-5);
-  }
-
-  .toolbar {
-    flex-wrap: wrap;
-  }
-
-  .search-field,
-  .source-field {
-    flex-basis: 100%;
-    max-width: none;
-  }
-
-  .catalog-columns {
-    display: none;
-  }
-
-  .card {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: var(--space-2);
-  }
-
-  .app-identity {
-    grid-column: 1 / -1;
-  }
-
-  .row-version {
-    padding-left: 64px;
-  }
-
-  .app-details {
-    flex-direction: column;
-    align-items: stretch;
-    padding: var(--space-4);
-  }
+/* A request belongs to its application, so it hangs below the name, not in a box of its own. */
+.app-request {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding: var(--space-3) 0 var(--space-2);
 }

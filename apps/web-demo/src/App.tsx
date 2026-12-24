@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { copyForBrowser } from "./copy";
-import { DemoCatalog, type SourceFilter } from "./DemoCatalog";
-import { DemoConfirmationDialog } from "./DemoConfirmationDialog";
+import { DemoCatalog, DemoToolbar, type SourceFilter } from "./DemoCatalog";
 import { DemoHeader, DemoNavigation } from "./DemoNavigation";
 import { DemoSupport } from "./DemoSupport";
+import { DemoReceipt, DemoTask } from "./DemoTask";
 import {
   demoApplications,
   type ActionState,
@@ -11,10 +11,8 @@ import {
   type View,
 } from "./data";
 
-type PendingAction = {
-  application: DemoApplication;
-  opener: HTMLButtonElement;
-};
+/** The review or status page that replaces the list. */
+type Task = { application: DemoApplication; submitted: boolean };
 const transitionDelayMs = 700;
 const successDelayMs = 2_100;
 const completionDelayMs = 3_000;
@@ -35,7 +33,8 @@ export function App() {
   const [completed, setCompleted] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
-  const [pending, setPending] = useState<PendingAction>();
+  const [task, setTask] = useState<Task>();
+  const [returnTo, setReturnTo] = useState<string>();
   const timers = useRef<number[]>([]);
   useEffect(() => {
     document.documentElement.lang = copy.locale;
@@ -51,63 +50,92 @@ export function App() {
     () => filterApplications(view, query, source, completed),
     [completed, query, source, view],
   );
+  const leaveTask = (row?: string) => {
+    setTask(undefined);
+    setReturnTo(row);
+  };
   const changeView = (next: View) => {
     setView(next);
     setQuery("");
     setSource("all");
+    leaveTask();
   };
   const startAction = (application: DemoApplication) => {
-    setPending(undefined);
+    setTask({ application, submitted: true });
     setStates((current) => ({ ...current, [application.id]: "queued" }));
     scheduleAction(timers.current, application.id, setStates, setCompleted);
   };
+  const confirmed = isConfirmed(task, completed);
   return (
     <div className="demo-frame" data-demo-build="appport-synthetic-demo">
       <div className="demo-notice" role="status">
-        <span className="demo-stamp" aria-hidden="true">
-          Demo
-        </span>
-        <strong>{copy.demoNotice}</strong>
-        <span className="demo-disclosure">{copy.disclosure}</span>
+        <strong>{copy.demoNotice}</strong> <span>{copy.disclosure}</span>
       </div>
       <div className="app-shell">
         <DemoHeader copy={copy} />
         <main className="content-pane">
-          <DemoCatalog
-            applications={visibleApplications}
-            copy={copy}
-            navigation={
-              <DemoNavigation
-                copy={copy}
-                counts={counts}
-                view={view}
-                onViewChange={changeView}
-              />
-            }
-            query={query}
-            source={source}
-            states={states}
-            supportPanel={<DemoSupport copy={copy} />}
-            view={view}
-            onConfirm={(application, opener) =>
-              setPending({ application, opener })
-            }
-            onQueryChange={setQuery}
-            onSourceChange={setSource}
-          />
-          {pending && (
-            <DemoConfirmationDialog
-              application={pending.application}
+          <header className="content-header">
+            <h1>{copy.managedSoftware}</h1>
+            <p>
+              {view === "updates" ? copy.updatesSummary : copy.availableSummary}
+            </p>
+          </header>
+          <div className="catalog-taskbar">
+            <DemoNavigation
               copy={copy}
-              onCancel={() => setPending(undefined)}
-              onConfirm={() => startAction(pending.application)}
-              returnFocus={pending.opener}
+              counts={counts}
+              view={view}
+              onViewChange={changeView}
+            />
+            {(!task || confirmed) && (
+              <DemoToolbar
+                copy={copy}
+                query={query}
+                source={source}
+                onQueryChange={setQuery}
+                onSourceChange={setSource}
+              />
+            )}
+          </div>
+          {task && !confirmed ? (
+            <DemoTask
+              application={task.application}
+              copy={copy}
+              state={task.submitted ? states[task.application.id] : undefined}
+              onBack={() => leaveTask(task.application.id)}
+              onRequest={() => startAction(task.application)}
+            />
+          ) : (
+            <DemoCatalog
+              applications={visibleApplications}
+              copy={copy}
+              filtered={query.trim() !== "" || source !== "all"}
+              receipt={
+                task && (
+                  <DemoReceipt
+                    application={task.application}
+                    copy={copy}
+                    onClose={() => leaveTask()}
+                  />
+                )
+              }
+              returnTo={returnTo}
+              states={states}
+              onReview={(application) => {
+                setReturnTo(undefined);
+                setTask({ application, submitted: false });
+              }}
             />
           )}
+          <DemoSupport copy={copy} />
         </main>
       </div>
     </div>
   );
+}
+
+function isConfirmed(task: Task | undefined, completed: ReadonlySet<string>) {
+  return task?.submitted === true && completed.has(task.application.id);
 }
 
 function countApplications(completed: ReadonlySet<string>) {

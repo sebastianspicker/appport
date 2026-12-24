@@ -1,0 +1,253 @@
+.status-line {
+  display: grid;
+  flex: 1;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.status-pill.success {
+  color: var(--ok);
+}
+
+.status-pill.danger {
+  color: var(--fail);
+}
+
+/*
+ * The logo at work: a piece travels along the line toward its slot. The slot at
+ * the end is filled only when the inventory of this PC confirmed the version.
+ */
+.request-track {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  width: min(100%, 460px);
+}
+
+.request-track i {
+  position: relative;
+  padding-top: 26px;
+  font-style: normal;
+}
+
+.request-track i::before {
+  position: absolute;
+  top: 10px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--line-strong);
+  content: "";
+}
+
+.request-track i.done::before {
+  background: var(--brand);
+}
+
+.request-track i::after {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--line-strong);
+  border-radius: 3px;
+  background: var(--panel);
+  content: "";
+}
+
+.request-track i.done::after {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+
+/* The piece leaves a trail, so the line behind it never looks unfinished. */
+.request-track i.current::before {
+  background: linear-gradient(
+    to right,
+    var(--brand) 12px,
+    var(--line-strong) 12px
+  );
+}
+
+.request-track i.current::after {
+  top: 3px;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: var(--radius-piece);
+  background: var(--brand);
+  animation: piece 1.1s var(--ease-out) infinite alternate;
+}
+
+.request-track i:last-child::before {
+  right: auto;
+  width: 4px;
+}
+
+.request-track i:last-child::after {
+  top: 0;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--panel);
+  animation: none;
+}
+
+.request-track i:last-child:is(.done, .current)::after {
+  border-color: var(--brand);
+  background: var(--brand);
+  box-shadow: inset 0 0 0 3px var(--panel);
+}
+
+.track-label {
+  display: block;
+  padding-right: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--type-small);
+}
+
+.current > .track-label {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.request-track i:last-child > .track-label {
+  padding-right: 0;
+}
+
+.status-pill.working .icon {
+  color: var(--brand);
+}
+
+.unknown-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--attention-tint);
+  color: var(--attention);
+  font-size: var(--type-small);
+}
+
+/* The review states exactly what will be sent, and for which PC. */
+.catalog-task {
+  max-width: 760px;
+}
+
+.task-back {
+  margin: 0 0 var(--space-2) calc(-1 * var(--space-3));
+}
+
+.task-body {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  gap: var(--space-5);
+  padding: var(--space-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.task-body > .app-icon {
+  width: 56px;
+  height: 56px;
+}
+
+.task-content {
+  min-width: 0;
+}
+
+.task-content h2:focus {
+  outline: none;
+}
+
+.task-content p {
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.task-content .task-identity {
+  color: var(--ink);
+  font-size: var(--type-name);
+  font-weight: 600;
+}
+
+.task-facts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: var(--space-5) 0;
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-control);
+  background: var(--sunken);
+  font-variant-numeric: tabular-nums;
+}
+
+/* An update has a fourth fact, the installed version, and versions can be long. */
+.task-facts:has(> :nth-child(4)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.task-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+/* The moment that counts: the slot is filled, on this PC. */
+.success-receipt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--ok-tint);
+}
+
+.success-receipt:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.receipt-check {
+  display: grid;
+  flex: 0 0 44px;
+  height: 44px;
+  place-items: center;
+  border: 3px solid var(--ok);
+  border-radius: 10px;
+  background: var(--ok);
+  box-shadow: inset 0 0 0 3px var(--ok-tint);
+  color: var(--ok-tint);
+}
+
+.success-receipt > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.success-receipt strong {
+  font-size: var(--type-name);
+  overflow-wrap: anywhere;
+}
+
+.success-receipt p {
+  color: var(--ink-2);
+  font-size: var(--type-small);
+}
+
+.task-note {
+  font-size: var(--type-small);
+}

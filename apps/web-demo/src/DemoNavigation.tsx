@@ -1,3 +1,5 @@
+import { Wordmark } from "./Brand";
+import { Icon } from "./Icon";
 import type { copyForBrowser } from "./copy";
 import type { View } from "./data";
 
@@ -6,16 +8,11 @@ type Copy = ReturnType<typeof copyForBrowser>;
 export function DemoHeader({ copy }: { copy: Copy }) {
   return (
     <header className="app-header">
-      <div className="brand-lockup">
-        <span className="brand-mark" aria-hidden="true">
-          A
-        </span>
-        <strong>Appport</strong>
-      </div>
-      <p className="device-plate">
-        <span className="plate-label">{copy.assignedDevice}</span>
-        <span className="device-plate-name">DEMO-PC-047</span>
-        <span className="device-plate-status">{copy.compliant}</span>
+      <Wordmark height={26} label="Appport" />
+      <p className="device" title={copy.assignedDevice}>
+        <Icon name="device" size={20} />
+        <span className="visually-hidden">{copy.assignedDevice}: </span>
+        <span className="device-name">DEMO-PC-047</span>
       </p>
       <div className="header-actions">
         <a className="header-link" href="#support">

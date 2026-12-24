@@ -1,4 +1,9 @@
-# Appport
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/wordmark-dark.svg">
+    <img src="docs/assets/brand/wordmark-light.svg" alt="Appport" height="56">
+  </picture>
+</h1>
 
 Appport is a software catalog for Relution-managed Windows 11 PCs. Users can find
 applications they have permission to install on their assigned device and request
@@ -50,18 +55,18 @@ unresolved request that stays locked for review.
 
 ### Review updates
 
-Updates puts the installed and target versions next to each other. The demo
+Updates shows the installed version below the new one. The demo
 follows your system's light or dark theme.
 
-![Updates in dark mode, showing current and target versions for two applications](docs/assets/screenshots/updates.png)
+![Updates in dark mode, showing the new and the installed version of two applications](docs/assets/screenshots/updates.png)
 
 ### Confirm a request
 
-Install and Update ask for confirmation. In the demo, confirming starts a short
-simulation on the four-stage request track: Queued, Verifying installation, then
-Succeeded.
+Install and Update open a review before anything is sent. In the demo, the request
+starts a short simulation on the four-stage request track: Queued, Verifying
+installation, then Succeeded.
 
-![Install confirmation for Drawpad, with Cancel and Confirm controls](docs/assets/screenshots/confirmation.png)
+![Review of the Drawpad installation, with Cancel and Request installation](docs/assets/screenshots/confirmation.png)
 
 ### Find device details
 

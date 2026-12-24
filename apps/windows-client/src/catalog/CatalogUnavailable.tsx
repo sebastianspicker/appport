@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { copyFor, type Locale } from "../i18n/copy";
 import { Icon } from "../ui/Icon";
 import { Status } from "../ui/Status";
+import { AppHeader } from "./AppHeader";
 import type { Catalog } from "./model";
 
 /**
@@ -26,7 +27,7 @@ export function CatalogUnavailable({
   const main = useRef<HTMLElement>(null);
   const recover = () => {
     // The clicked button disappears while the catalog loads.
-    main.current?.focus();
+    main.current?.focus({ preventScroll: true });
     catalog.recover();
   };
   const problem = catalog.phase === "ready" ? "loading" : catalog.phase;
@@ -35,26 +36,20 @@ export function CatalogUnavailable({
     problem === "authorization-denied" || problem === "device-match-failed";
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="brand-lockup">
-          <span className="brand-mark" aria-hidden="true">
-            A
-          </span>
-          <strong>{copy.appTitle}</strong>
-        </div>
+      <AppHeader locale={locale}>
         {catalog.signedIn && (
-          <div className="header-actions">
+          <>
             <button
-              className="support-link text-button"
+              className="text-button"
               aria-expanded={supportOpen}
               onClick={() => setSupportOpen(!supportOpen)}
             >
               {copy.support}
             </button>
             {sessionControls}
-          </div>
+          </>
         )}
-      </header>
+      </AppHeader>
       <main className="content-pane" ref={main} tabIndex={-1}>
         <header className="content-header">
           <h1>{copy.software}</h1>

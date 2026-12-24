@@ -1,7 +1,7 @@
 type IconName =
-  | "apps"
-  | "arrow"
+  | "back"
   | "check"
+  | "device"
   | "error"
   | "search"
   | "support"
@@ -9,16 +9,14 @@ type IconName =
   | "warning";
 
 const paths: Record<IconName, React.ReactNode> = {
-  apps: (
+  back: <path d="M17 10H3m6-6-6 6 6 6" />,
+  check: <path d="m4.5 10.5 3.6 3.6 7.4-7.6" />,
+  device: (
     <>
-      <rect x="3" y="3" width="5.5" height="5.5" rx="1" />
-      <rect x="11.5" y="3" width="5.5" height="5.5" rx="1" />
-      <rect x="3" y="11.5" width="5.5" height="5.5" rx="1" />
-      <rect x="11.5" y="11.5" width="5.5" height="5.5" rx="1" />
+      <rect x="2.5" y="3.5" width="15" height="10" rx="1.5" />
+      <path d="M7 16.5h6" />
     </>
   ),
-  arrow: <path d="M3 10h14m-6-6 6 6-6 6" />,
-  check: <path d="m4.5 10.5 3.6 3.6 7.4-7.6" />,
   error: (
     <>
       <circle cx="10" cy="10" r="7.5" />
